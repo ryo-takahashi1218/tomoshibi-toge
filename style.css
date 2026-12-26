@@ -134,6 +134,14 @@ canvas { display: block; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 /
 #coach[data-side="below"]::after { bottom: 100%; border-bottom-color: var(--fire); }
 @keyframes bob { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { #coach { animation: none; } }
+#coach[data-docked="true"] { max-width: none; text-align: center; animation: none; }
+#coach[data-docked="true"]::after { display: none; }
+#coach[data-dock="band"] { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); width: auto; padding: 4px 8px; font-size: 14px; line-height: 1.4; }
+#coach[data-dock="line"] { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--fire); font-weight: normal; text-align: left; }
+button.coach-target { outline: 3px solid var(--fire); outline-offset: 1px; animation: coach-blink 1.2s ease-in-out infinite alternate; }
+.node.coach-target .hit { stroke: var(--fire); stroke-width: 3; animation: coach-blink 1.2s ease-in-out infinite alternate; }
+@keyframes coach-blink { from { outline-color: var(--fire); stroke-opacity: 1; } to { outline-color: transparent; stroke-opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { button.coach-target, .node.coach-target .hit { animation: none; } }
 
 .link { stroke: var(--dim); stroke-width: 3; }
 .core { fill: var(--fire); }

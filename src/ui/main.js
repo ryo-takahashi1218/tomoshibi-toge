@@ -54,6 +54,10 @@ window.__game = {
     const { x, y } = onScreen(STAGES[run.stageIndex].slots[index]);
     return { x, y };
   },
+  baseClientPoint() {
+    const { x, y } = onScreen(STAGES[run.stageIndex].path.at(-1));
+    return { x, y };
+  },
 };
 
 function showScreen(name) {
@@ -380,7 +384,7 @@ function slotTarget(slot) {
 
 function elementTarget(node, side) {
   const { left, width, top, bottom } = node.getBoundingClientRect();
-  return { x: left + width / 2, top, bottom, side };
+  return { x: left + width / 2, top, bottom, side, node };
 }
 
 // タッチでは選んでから買うので、買える強化を選んだあとは「買う」を指す
@@ -394,10 +398,15 @@ function buyCoach() {
   };
 }
 
+// 上端の帯は 2 行に収める
+const moreText = (cost) => (isSmallScreen()
+  ? `薪 ${cost} で、光っている台座にも塔を建てよう`
+  : `かげを倒すと薪がたまる。薪 ${cost} で、ここにも塔を建てよう`);
+
 const COACHES = {
   build: () => ({ text: `ここを${tapWord()}して塔を建てよう`, target: slotTarget(coachSlot('build')) }),
   more: () => ({
-    text: `かげを倒すと薪がたまる。薪 ${buildCost(run, buildableTypes()[0])} で、ここにも塔を建てよう`,
+    text: moreText(buildCost(run, buildableTypes()[0])),
     target: slotTarget(coachSlot('more')),
   }),
   level: () => ({ text: `建てた塔を${tapWord()}すると、レベルアップできる`, target: slotTarget(coachSlot('level')) }),
@@ -421,21 +430,59 @@ function placeCoach(coach, { x, top, bottom, side }) {
   coach.style.setProperty('--arrow-x', `${arrowX}px`);
 }
 
+// 小さい画面では吹き出しが対象を隠すので、決まった場所に固定する
+function dockMode(step) {
+  if (!isSmallScreen() || step === 'toTree') return null;
+  return screen === 'tree' ? 'line' : 'band';
+}
+
+function dockCoach(coach, mode) {
+  const rect = element(mode === 'line' ? 'tree-guide' : 'field').getBoundingClientRect();
+  coach.style.left = mode === 'line' ? `${rect.left}px` : '';
+  coach.style.width = mode === 'line' ? `${rect.width}px` : '';
+  coach.style.top = `${mode === 'line' ? rect.top : rect.top + COACH_MARGIN}px`;
+}
+
+function markCoachTarget(node) {
+  for (const old of document.querySelectorAll('.coach-target')) {
+    if (old !== node) old.classList.remove('coach-target');
+  }
+  node?.classList.add('coach-target');
+}
+
 // 対象は画面の拡大・縮小やスクロールで動くので、毎フレーム置き直す
 function updateCoach() {
   const coach = element('coach');
   const step = howtoDialog.open ? null : coachStep();
+  const mode = step === null ? null : dockMode(step);
+  const guide = element('tree-guide');
   coach.hidden = step === null;
-  if (step === null) return;
+  // 案内の行は、重ねる吹き出しの高さを確保するために残して隠す
+  guide.style.visibility = mode === 'line' ? 'hidden' : '';
+  if (step === null) {
+    markCoachTarget(null);
+    return;
+  }
   const { text, target } = COACHES[step]();
   coach.dataset.step = step;
   if (coach.textContent !== text) coach.textContent = text;
-  placeCoach(coach, target);
+  markCoachTarget(mode === 'line' ? target.node : null);
+  if (mode === null) {
+    delete coach.dataset.docked;
+    delete coach.dataset.dock;
+    coach.style.width = '';
+    placeCoach(coach, target);
+    return;
+  }
+  coach.dataset.docked = 'true';
+  coach.dataset.dock = mode;
+  if (mode === 'line' && guide.textContent !== text) guide.textContent = text;
+  dockCoach(coach, mode);
 }
 
 function focusSlot() {
   if (sheetSlot() !== null) return STAGES[run.stageIndex].slots[sheetSlot()];
-  return ['build', 'more'].includes(coachStep()) ? coachSlot(coachStep()) : null;
+  return coachSlot(coachStep());
 }
 
 function runView(time) {

@@ -301,9 +301,11 @@ function drawStages(save, selectedStage, onSelectStage) {
 }
 
 function guideText(save) {
+  const selected = isTouch() && UPGRADES.find((u) => u.id === selectedId);
+  if (selected && nodeState(save, selected, availableUpgrades(save)) === 'affordable') return '「買う」をタップして強化しよう';
   const available = availableUpgrades(save);
   if (available.length > 0 && !available.some((u) => u.cost <= save.embers)) return '出撃して火の粉を集めよう';
-  return save.purchased.length === 0 ? `光っている強化を${tapWord()}して買おう` : '『出撃』でもう一度';
+  return save.purchased.length === 0 ? `光っている強化を${tapWord()}して${isTouch() ? '選ぼう' : '買おう'}` : '『出撃』でもう一度';
 }
 
 let lastDraw = null;
