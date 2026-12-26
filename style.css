@@ -195,6 +195,9 @@ button.coach-target { outline: 3px solid var(--fire); outline-offset: 1px; anima
   #tree-screen { flex-direction: column; }
   /* これより縮むと当たりが 40px を切るので、低い画面では縦スクロールにする */
   #tree-svg { width: 100%; min-height: 380px; }
+  /* 5 列のままでステージ名が 1 行に収まる大きさ。幅 320px でも列からはみ出さないよう vw でも縮める */
+  #stages button { padding: 2px 0; font-size: min(0.65rem, 2.7vw); }
+  #stages button span { white-space: nowrap; }
   #panel { width: 100%; }
 }
 
@@ -205,6 +208,7 @@ button.coach-target { outline: 3px solid var(--fire); outline-offset: 1px; anima
 
 @media (pointer: coarse) {
   .key-hint { display: none; }
+  button { min-width: 44px; }
   #menu button, #title-start, .overlay button, #howto-dialog button { min-height: 44px; }
   #hud button { min-height: 44px; }
   #pause-button { min-width: 6em; }

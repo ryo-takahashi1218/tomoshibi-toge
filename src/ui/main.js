@@ -42,7 +42,6 @@ let hoverSlot = -1;
 let menuHoverType = null;
 let shownEmbers = 0;
 let tutorialActive = save.runs === 0;
-let firstTowerSlot = null;
 
 const isFirstPlay = () => save.runs === 0;
 
@@ -78,7 +77,6 @@ function startRun(stageIndex) {
   pendingSec = 0;
   hoverSlot = -1;
   shownEmbers = 0;
-  firstTowerSlot = null;
   if (!isFirstPlay()) tutorialActive = false;
   closeMenu();
   showScreen('run');
@@ -147,6 +145,7 @@ function eraseAndRestart() {
   if (!confirm('セーブを消して、最初からにしますか？')) return;
   eraseSave();
   save = newSave();
+  tutorialActive = true;
   startRun(0);
 }
 
@@ -293,9 +292,7 @@ function refreshMenu() {
 }
 
 function buildOn(slotIndex, type) {
-  if (!build(run, slotIndex, type)) return false;
-  firstTowerSlot ??= slotIndex;
-  return true;
+  return build(run, slotIndex, type);
 }
 
 function buildAt(type) {
@@ -358,12 +355,20 @@ function cheapestAffordable() {
     .sort((a, b) => a.cost - b.cost)[0];
 }
 
+function canLevelUpSlot(slotIndex) {
+  const cost = levelUpCost(run, slotIndex);
+  return cost !== null && run.gold >= cost;
+}
+
+const levelUpSlot = () => run.towers.findIndex((_, i) => canLevelUpSlot(i));
+
 function coachStep() {
   return tutorialStep({
     active: tutorialActive,
     screen,
     towerCount: screen === 'run' ? run.towers.filter(Boolean).length : 0,
     leveledUp: screen === 'run' && run.towers.some((tower) => tower?.level > 1),
+    canLevelUp: screen === 'run' && levelUpSlot() !== -1,
     purchasedCount: save.purchased.length,
     canBuySomething: Boolean(cheapestAffordable()),
   });
@@ -371,7 +376,7 @@ function coachStep() {
 
 function coachSlot(step) {
   if (!TOWER_CLICK_STEPS.includes(step)) return null;
-  const index = step === 'level' ? firstTowerSlot : run.towers.findIndex((tower) => !tower);
+  const index = step === 'level' ? levelUpSlot() : run.towers.findIndex((tower) => !tower);
   return STAGES[run.stageIndex].slots[index];
 }
 
@@ -412,7 +417,7 @@ const COACHES = {
   level: () => ({ text: `建てた塔を${tapWord()}すると、レベルアップできる`, target: slotTarget(coachSlot('level')) }),
   toTree: () => ({ text: '集めた火の粉で、灯の木の強化を買おう', target: elementTarget(element('to-tree'), 'below') }),
   buy: buyCoach,
-  sortie: () => ({ text: '出撃して、もう一度峠に挑もう', target: elementTarget(element('sortie'), 'below') }),
+  sortie: () => ({ text: '出撃して、もう一度峠に挑もう', target: elementTarget(element('sortie'), 'above') }),
 };
 
 function placeCoach(coach, { x, top, bottom, side }) {
@@ -489,10 +494,7 @@ function runView(time) {
   return {
     time,
     canBuild: run.gold >= Math.min(...buildableTypes().map((type) => buildCost(run, type))),
-    upgradable: run.towers.map((_, i) => {
-      const cost = levelUpCost(run, i);
-      return cost !== null && run.gold >= cost;
-    }),
+    upgradable: run.towers.map((_, i) => canLevelUpSlot(i)),
     range: shownRange(),
     focus: focusSlot(),
   };
@@ -569,10 +571,13 @@ const ENTER_ACTIONS = {
   ending: openTree,
 };
 
+const NATIVE_ENTER_BUTTONS = '#howto-open-tree, #tree-menu-open, #erase-save, [data-testid="node-buy"]';
+
 function onKeyDown(event) {
   // ダイアログの中の Enter・Esc は、ブラウザの標準の動作に任せる
   if (howtoDialog.open) return;
   const isEnter = event.key === 'Enter';
+  if (isEnter && screen === 'tree' && event.target.matches(NATIVE_ENTER_BUTTONS)) return;
   const action = isEnter ? ENTER_ACTIONS[screen] : screen === 'run' && RUN_KEYS[event.code];
   if (action) {
     // フォーカス中のボタンが同じキーで二重に動かないようにする
