@@ -1,6 +1,6 @@
 import { TOWERS, STAGES, UPGRADES, BAL } from '../sim/data.js';
 import { availableUpgrades, computeStats, isStageCleared, lastOpenStage } from '../sim/meta.js';
-import { isSmallScreen, isTouch, SMALL_SCREEN, tapWord } from './touch.js';
+import { isPortrait, isSmallScreen, isTouch, onLayoutChange, tapWord } from './touch.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const NODE_RADIUS = 16;
@@ -38,7 +38,6 @@ const ICONS = {
   t: [['path', { d: 'M2 -10 L-6 2 L-1 2 L-2 10 L6 -2 L1 -2 Z' }]],
 };
 const TOOLTIP_OFFSET = 14;
-const PORTRAIT = '(orientation: portrait)';
 const ROUND_VIEWBOX = '-430 -445 860 840';
 const NODES_PER_BRANCH = Object.keys(NODE_PLACES).length;
 // 格子の寸法は viewBox の単位。縦 390×844・横 844×390 でほぼ 1 単位 = 1px になる
@@ -56,8 +55,10 @@ const LINK_BOW = 48;
 
 const element = (id) => document.getElementById(id);
 
+const branchIndex = (key) => BRANCHES.findIndex((b) => b.key === key);
+
 function branchAngle(key) {
-  return -Math.PI / 2 + (Math.PI * 2 * BRANCHES.findIndex((b) => b.key === key)) / BRANCHES.length;
+  return -Math.PI / 2 + (Math.PI * 2 * branchIndex(key)) / BRANCHES.length;
 }
 
 function branchPoint(key, along, side) {
@@ -70,7 +71,7 @@ function branchPoint(key, along, side) {
 
 function layoutKind() {
   if (!isSmallScreen()) return 'round';
-  return window.matchMedia(PORTRAIT).matches ? 'columns' : 'rows';
+  return isPortrait() ? 'columns' : 'rows';
 }
 
 // 縦長は枝が列、横長は枝が行
@@ -85,8 +86,6 @@ function gridViewBox(layout) {
   const [columns, rows] = layout === 'columns' ? [BRANCHES.length, NODES_PER_BRANCH] : [NODES_PER_BRANCH, BRANCHES.length];
   return `0 0 ${labelWidth + cellWidth * columns} ${labelHeight + cellHeight * rows}`;
 }
-
-const branchIndex = (key) => BRANCHES.findIndex((b) => b.key === key);
 
 function nodePosition(layout, id) {
   const number = Number(id.slice(1));
@@ -147,7 +146,8 @@ function drawDetail(save, onBuy) {
   button.dataset.testid = 'node-buy';
   button.disabled = state !== 'affordable';
   button.addEventListener('click', () => onBuy(upgrade.id));
-  detail.replaceChildren(...upgradeLines(save, upgrade, state).map((line) => html('div', line)), button);
+  const [name, desc, cost, status] = upgradeLines(save, upgrade, state);
+  detail.replaceChildren(...[name, desc, `${cost} ・ ${status}`].map((line) => html('div', line)), button);
 }
 
 function showTooltip(event, lines) {
@@ -300,12 +300,21 @@ function drawStages(save, selectedStage, onSelectStage) {
   element('stages').replaceChildren(...buttons);
 }
 
-function guideText(save) {
+// タッチでは選んでから買うので、買える強化を選んだあとは「買う」を指す
+export function buyGuide(save) {
   const selected = isTouch() && UPGRADES.find((u) => u.id === selectedId);
-  if (selected && nodeState(save, selected, availableUpgrades(save)) === 'affordable') return '「買う」をタップして強化しよう';
+  if (selected && nodeState(save, selected, availableUpgrades(save)) === 'affordable') {
+    return { text: '「買う」をタップして強化しよう', pointsAtBuy: true };
+  }
+  return { text: `光っている強化を${tapWord()}して${isTouch() ? '選ぼう' : '買おう'}`, pointsAtBuy: false };
+}
+
+function guideText(save) {
+  const { text, pointsAtBuy } = buyGuide(save);
+  if (pointsAtBuy) return text;
   const available = availableUpgrades(save);
   if (available.length > 0 && !available.some((u) => u.cost <= save.embers)) return '出撃して火の粉を集めよう';
-  return save.purchased.length === 0 ? `光っている強化を${tapWord()}して${isTouch() ? '選ぼう' : '買おう'}` : '『出撃』でもう一度';
+  return save.purchased.length === 0 ? text : '『出撃』でもう一度';
 }
 
 let lastDraw = null;
@@ -333,8 +342,7 @@ function redraw() {
   if (lastDraw && !element('tree-screen').hidden) drawTree(...lastDraw);
 }
 
-window.addEventListener('resize', redraw);
-for (const query of [SMALL_SCREEN, PORTRAIT]) window.matchMedia(query).addEventListener('change', redraw);
+onLayoutChange(redraw);
 element('tree-menu-open').addEventListener('click', () => element('tree-menu').showModal());
 // 開いたまま画面が切り替わると、ページ全体が操作できなくなる
 element('erase-save').addEventListener('click', () => element('tree-menu').close());

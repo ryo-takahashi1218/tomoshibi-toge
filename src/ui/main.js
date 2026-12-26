@@ -4,8 +4,8 @@ import { build, buildCost, createRun, levelUp, levelUpCost, nextWaveSec, step, t
 import { createEffects, drawRun, FOCUS_OUTER_RADIUS } from './render.js';
 import { advanceCountUp, drawResult } from './result.js';
 import { eraseSave, loadSave, storeSave } from './storage.js';
-import { isSmallScreen, isTouch, tapWord } from './touch.js';
-import { clearSelection, drawTree } from './tree.js';
+import { isPortrait, isSmallScreen, isTouch, onLayoutChange, tapWord } from './touch.js';
+import { buyGuide, clearSelection, drawTree } from './tree.js';
 import { tutorialStep } from './tutorial.js';
 import { toLogical, toView, viewSize } from './view.js';
 
@@ -237,9 +237,6 @@ function openMenu(slotIndex) {
   refreshMenu();
 }
 
-const portraitQuery = window.matchMedia('(orientation: portrait)');
-const isPortrait = () => portraitQuery.matches;
-
 function fitCanvas() {
   Object.assign(canvas, viewSize(isPortrait()));
 }
@@ -385,6 +382,7 @@ function canLevelUpSlot(slotIndex) {
 const levelUpSlot = () => run.towers.findIndex((_, i) => canLevelUpSlot(i));
 
 function coachStep() {
+  if (!tutorialActive) return null;
   return tutorialStep({
     active: tutorialActive,
     screen,
@@ -414,15 +412,11 @@ function elementTarget(node, side) {
   return { x: left + width / 2, top, bottom, side, node };
 }
 
-// タッチでは選んでから買うので、買える強化を選んだあとは「買う」を指す
 function buyCoach() {
-  const buyButton = isTouch() && document.querySelector('[data-testid="node-buy"]:enabled');
-  if (buyButton) return { text: '「買う」をタップして強化しよう', target: elementTarget(buyButton, 'below') };
-  const node = document.querySelector(`[data-testid="node-${cheapestAffordable().id}"]`);
-  return {
-    text: `光っている強化を${tapWord()}して${isTouch() ? '選ぼう' : '買おう'}`,
-    target: elementTarget(node, 'above'),
-  };
+  const { text, pointsAtBuy } = buyGuide(save);
+  const testId = pointsAtBuy ? 'node-buy' : `node-${cheapestAffordable().id}`;
+  const node = document.querySelector(`[data-testid="${testId}"]`);
+  return { text, target: elementTarget(node, pointsAtBuy ? 'below' : 'above') };
 }
 
 // 上端の帯は 2 行に収める
@@ -463,11 +457,18 @@ function dockMode(step) {
   return screen === 'tree' ? 'line' : 'band';
 }
 
-function dockCoach(coach, mode) {
-  const rect = element(mode === 'line' ? 'tree-guide' : 'field').getBoundingClientRect();
-  coach.style.left = mode === 'line' ? `${rect.left}px` : '';
-  coach.style.width = mode === 'line' ? `${rect.width}px` : '';
-  coach.style.top = `${mode === 'line' ? rect.top : rect.top + COACH_MARGIN}px`;
+function dockToBand(coach) {
+  coach.style.left = '';
+  coach.style.top = `${element('field').getBoundingClientRect().top + COACH_MARGIN}px`;
+}
+
+// 灯の木では、吹き出しそのものを案内の行の場所に置く
+function placeInLine(coach, inLine) {
+  const guide = element('tree-guide');
+  if (guide.hidden === inLine) return;
+  guide.hidden = inLine;
+  if (inLine) guide.before(coach);
+  else document.body.append(coach);
 }
 
 function markCoachTarget(node) {
@@ -478,14 +479,12 @@ function markCoachTarget(node) {
 }
 
 // 対象は画面の拡大・縮小やスクロールで動くので、毎フレーム置き直す
-function updateCoach() {
+function updateCoach(currentStep) {
   const coach = element('coach');
-  const step = howtoDialog.open ? null : coachStep();
+  const step = howtoDialog.open ? null : currentStep;
   const mode = step === null ? null : dockMode(step);
-  const guide = element('tree-guide');
   coach.hidden = step === null;
-  // 案内の行は、重ねる吹き出しの高さを確保するために残して隠す
-  guide.style.visibility = mode === 'line' ? 'hidden' : '';
+  placeInLine(coach, mode === 'line');
   if (step === null) {
     markCoachTarget(null);
     return;
@@ -497,28 +496,26 @@ function updateCoach() {
   if (mode === null) {
     delete coach.dataset.docked;
     delete coach.dataset.dock;
-    coach.style.width = '';
     placeCoach(coach, target);
     return;
   }
   coach.dataset.docked = 'true';
   coach.dataset.dock = mode;
-  if (mode === 'line' && guide.textContent !== text) guide.textContent = text;
-  dockCoach(coach, mode);
+  if (mode === 'band') dockToBand(coach);
 }
 
-function focusSlot() {
+function focusSlot(step) {
   if (sheetSlot() !== null) return STAGES[run.stageIndex].slots[sheetSlot()];
-  return coachSlot(coachStep());
+  return coachSlot(step);
 }
 
-function runView(time) {
+function runView(time, step) {
   return {
     time,
     canBuild: run.gold >= Math.min(...buildableTypes().map((type) => buildCost(run, type))),
     upgradable: run.towers.map((_, i) => canLevelUpSlot(i)),
     range: shownRange(),
-    focus: focusSlot(),
+    focus: focusSlot(step),
   };
 }
 
@@ -568,15 +565,16 @@ function frame(nowMs) {
     advanceRun(seconds);
     if (run.over) finishRun();
   }
+  const step = coachStep();
   if (screen !== 'tree' && screen !== 'title') {
     if (!paused) effects.advance(seconds);
-    drawRun(ctx, run, runView(nowMs / 1000));
+    drawRun(ctx, run, runView(nowMs / 1000, step));
     effects.draw(ctx);
     updateHud();
     refreshMenu();
     advanceCountUp(seconds);
   }
-  updateCoach();
+  updateCoach(step);
   requestAnimationFrame(frame);
 }
 
@@ -625,7 +623,7 @@ canvas.addEventListener('click', (event) => {
   else clickSlot(slotIndex);
 });
 document.addEventListener('keydown', onKeyDown);
-portraitQuery.addEventListener('change', fitCanvas);
+onLayoutChange(fitCanvas);
 element('speed-button').addEventListener('click', cycleSpeed);
 element('pause-button').addEventListener('click', togglePause);
 element('to-tree').addEventListener('click', openTree);

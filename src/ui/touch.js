@@ -1,5 +1,12 @@
 // style.css の小さい画面のメディアクエリと同じ条件
-export const SMALL_SCREEN = '(max-width: 700px), (max-height: 500px)';
-export const isSmallScreen = () => window.matchMedia(SMALL_SCREEN).matches;
-export const isTouch = () => window.matchMedia('(pointer: coarse)').matches;
+const smallScreen = window.matchMedia('(max-width: 700px), (max-height: 500px)');
+const coarsePointer = window.matchMedia('(pointer: coarse)');
+const portrait = window.matchMedia('(orientation: portrait)');
+
+export const isSmallScreen = () => smallScreen.matches;
+export const isTouch = () => coarsePointer.matches;
+export const isPortrait = () => portrait.matches;
+export function onLayoutChange(callback) {
+  for (const query of [smallScreen, coarsePointer, portrait]) query.addEventListener('change', callback);
+}
 export const tapWord = () => (isTouch() ? 'タップ' : 'クリック');
