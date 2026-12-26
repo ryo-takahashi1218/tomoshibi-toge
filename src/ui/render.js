@@ -6,6 +6,7 @@ const TAU = Math.PI * 2;
 const ROAD_WIDTH = 34;
 const ROAD_EDGE_WIDTH = 3;
 const SLOT_RADIUS = 20;
+const FOCUS_RING = { gap: 12, width: 4, color: '#ffd27a', blur: 16 };
 const TOWER_SIZE = 16;
 const HP_BAR_HEIGHT = 4;
 const BOSS_BAR = { width: 360, height: 10, top: 34 };
@@ -121,6 +122,12 @@ function drawSlot(ctx, slot, pulse) {
   strokeRing(ctx, slot.x, slot.y, SLOT_RADIUS + 3 + pulse * 6, `rgba(255, 154, 60, ${1 - pulse * 0.6})`, 3);
 }
 
+function drawFocus(ctx, slot) {
+  withGlow(ctx, FOCUS_RING.color, FOCUS_RING.blur, () => {
+    strokeRing(ctx, slot.x, slot.y, SLOT_RADIUS + FOCUS_RING.gap, FOCUS_RING.color, FOCUS_RING.width);
+  });
+}
+
 function drawTower(ctx, slot, tower, canLevelUp) {
   const look = TOWER_LOOKS[tower.type];
   withGlow(ctx, look.color, 14, () => fillShape(ctx, look.shape, slot.x, slot.y, TOWER_SIZE, look.color));
@@ -178,8 +185,8 @@ function drawBossBar(ctx, run) {
   ctx.fillText(ENEMIES.boss.name, ctx.canvas.width / 2, BOSS_BAR.top - 6);
 }
 
-// view.range は { x, y, r } か null、view.upgradable は台座ごとの真偽値
-export function drawRun(ctx, run, { time, canBuild, upgradable, range }) {
+// view.range は { x, y, r } か null、view.upgradable は台座ごとの真偽値、view.focus は案内する台座の { x, y } か null
+export function drawRun(ctx, run, { time, canBuild, upgradable, range, focus }) {
   const { path, slots } = STAGES[run.stageIndex];
   const pulse = canBuild ? (Math.sin(time * 5) + 1) / 2 : null;
   drawSky(ctx);
@@ -191,6 +198,7 @@ export function drawRun(ctx, run, { time, canBuild, upgradable, range }) {
     drawSlot(ctx, slot, tower ? null : pulse);
     if (tower) drawTower(ctx, slot, tower, upgradable[index]);
   });
+  if (focus) drawFocus(ctx, focus);
   for (const enemy of run.enemies) drawEnemy(ctx, enemy, isSlowed(run, enemy));
   drawBossBar(ctx, run);
 }

@@ -16,7 +16,12 @@
         <li>夜が終わったら、火の粉で「灯の木」の強化を買う。強化は消えない</li>
         <li>強くなって、次の夜へ。5 つの峠を越えたらクリア</li>
       </ol>
-      <p>操作：マウスでクリック ／ 数字キーで塔を選ぶ ／ F で速度 ／ Space で一時停止</p>
+      <dl data-testid="howto-controls">
+        <dt>建てる</dt><dd>光る台座をクリック（塔が 2 種類以上あるときは、出てくるメニューから選ぶ。数字キーでも選べる）</dd>
+        <dt>レベルアップ</dt><dd>建てた塔をクリックして、出てくる「Lv.1→2」のようなボタンを選ぶ（U キー）</dd>
+        <dt>速度</dt><dd>右上の速度のボタン（F キー）</dd>
+        <dt>一時停止</dt><dd>右上の「一時停止」のボタン（Space キー）</dd>
+      </dl>
     </div>
   </template>
 
@@ -79,6 +84,8 @@
     </aside>
     <div id="tooltip" hidden></div>
   </section>
+
+  <div id="coach" data-testid="coach" hidden></div>
 
   <dialog id="howto-dialog" data-testid="howto-dialog">
     <h2>遊び方</h2>

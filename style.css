@@ -31,7 +31,9 @@ button:disabled { border-color: var(--dim); color: #8a8fa6; cursor: default; }
 #howto-dialog form { margin-top: 12px; }
 .bonfire { font-size: 2.5rem; line-height: 1; color: var(--fire); text-shadow: 0 0 18px var(--fire); }
 .howto { padding: 8px 20px; background: var(--panel); border-radius: 8px; text-align: left; line-height: 1.8; }
-.howto p { font-size: 0.85rem; color: var(--frost); }
+.howto dl { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; max-width: 560px; margin: 8px 0 0; font-size: 0.85rem; line-height: 1.6; }
+.howto dt { color: var(--frost); }
+.howto dd { margin: 0; }
 
 #run-screen { width: min(100%, 1200px, (100vh - 60px) * 16 / 9); margin: 0 auto; }
 #hud { display: flex; gap: 18px; align-items: center; padding: 8px; flex-wrap: wrap; }
@@ -44,6 +46,7 @@ button:disabled { border-color: var(--dim); color: #8a8fa6; cursor: default; }
 canvas { display: block; width: 100%; aspect-ratio: 16 / 9; cursor: pointer; }
 #guide { position: absolute; top: 8px; width: 100%; margin: 0; text-align: center; color: var(--fire); pointer-events: none; }
 #menu { position: absolute; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--panel); border-radius: 8px; white-space: nowrap; }
+#menu button { min-height: 40px; }
 .overlay {
   position: absolute;
   inset: 0;
@@ -85,6 +88,24 @@ canvas { display: block; width: 100%; aspect-ratio: 16 / 9; cursor: pointer; }
   pointer-events: none;
 }
 
+#coach {
+  position: fixed;
+  padding: 8px 14px;
+  background: var(--panel);
+  border: 2px solid var(--fire);
+  border-radius: 10px;
+  box-shadow: 0 0 14px var(--fire);
+  font-weight: bold;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: bob 0.8s ease-in-out infinite alternate;
+}
+#coach::after { content: ''; position: absolute; left: var(--arrow-x); transform: translateX(-50%); border: 9px solid transparent; }
+#coach[data-side="above"]::after { top: 100%; border-top-color: var(--fire); }
+#coach[data-side="below"]::after { bottom: 100%; border-bottom-color: var(--fire); }
+@keyframes bob { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { #coach { animation: none; } }
+
 .link { stroke: var(--dim); stroke-width: 3; }
 .core { fill: var(--fire); }
 [data-branch="c"] { --branch: #ff9a3c; }
@@ -109,4 +130,14 @@ canvas { display: block; width: 100%; aspect-ratio: 16 / 9; cursor: pointer; }
 @keyframes pulse {
   from { filter: drop-shadow(0 0 1px var(--branch)); }
   to { filter: drop-shadow(0 0 10px var(--branch)); }
+}
+
+@media (max-width: 700px) {
+  #tree-screen { flex-direction: column; align-items: center; }
+  #tree-svg { width: calc(100vw - 24px); height: calc(100vw - 24px); }
+  #panel { width: 100%; }
+  #panel .big { order: -3; }
+  #sortie { order: -2; }
+  #stages { order: -1; }
+  #sortie, #stages button, #howto-open-tree, #erase-save { min-height: 44px; }
 }

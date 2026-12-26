@@ -1,10 +1,11 @@
 import { STAGES, TICKS_PER_SEC, TOWERS } from '../sim/data.js';
-import { applyRunResult, buy, computeStats, lastOpenStage, newSave } from '../sim/meta.js';
+import { applyRunResult, availableUpgrades, buy, computeStats, lastOpenStage, newSave } from '../sim/meta.js';
 import { build, buildCost, createRun, levelUp, levelUpCost, nextWaveSec, step, towerInfo } from '../sim/run.js';
 import { createEffects, drawRun } from './render.js';
 import { advanceCountUp, drawResult } from './result.js';
 import { eraseSave, loadSave, storeSave } from './storage.js';
 import { drawTree } from './tree.js';
+import { tutorialStep } from './tutorial.js';
 
 const SPEEDS = [1, 2, 4];
 const SEEDS_PER_URL_SEED = 1000;
@@ -12,6 +13,11 @@ const SLOT_CLICK_RADIUS = 28;
 const EMBER_BUMP = { keyframes: [{ transform: 'scale(1.7)' }, { transform: 'scale(1)' }], ms: 300 };
 // タブが裏に回ったあと、止まっていた時間をまとめて進めない
 const MAX_FRAME_SEC = 0.1;
+const TOWER_CLICK_STEPS = ['build', 'more', 'level'];
+const COACH_GAP = 14;
+const COACH_MARGIN = 8;
+// 三角が吹き出しの角丸からはみ出さない最小の距離
+const COACH_ARROW_INSET = 16;
 
 const params = new URLSearchParams(location.search);
 const element = (id) => document.getElementById(id);
@@ -19,7 +25,7 @@ const canvas = element('canvas');
 const howtoDialog = element('howto-dialog');
 const ctx = canvas.getContext('2d');
 
-let { save, found } = loadSave();
+let { save } = loadSave();
 let run = null;
 let screen = 'run';
 let speed = Number(params.get('speed')) || SPEEDS[0];
@@ -32,6 +38,10 @@ let lastFrameMs = null;
 let hoverSlot = -1;
 let menuHoverType = null;
 let shownEmbers = 0;
+let tutorialActive = save.runs === 0;
+let firstTowerSlot = null;
+
+const isFirstPlay = () => save.runs === 0;
 
 window.__game = {
   get save() { return save; },
@@ -57,6 +67,8 @@ function startRun(stageIndex) {
   pendingSec = 0;
   hoverSlot = -1;
   shownEmbers = 0;
+  firstTowerSlot = null;
+  if (!isFirstPlay()) tutorialActive = false;
   closeMenu();
   showScreen('run');
 }
@@ -127,13 +139,9 @@ function eraseAndRestart() {
 }
 
 function startFromTitle() {
-  if (found) {
-    // 灯の木から始める場合も、__game.run とランの画面の元になるランを持っておく
-    startRun(lastOpenStage(save));
-    openTree();
-  } else {
-    startRun(0);
-  }
+  // 灯の木から始める場合も、__game.run とランの画面の元になるランを持っておく
+  startRun(lastOpenStage(save));
+  if (!isFirstPlay()) openTree();
 }
 
 function buildableTypes() {
@@ -164,6 +172,13 @@ function levelUpLabel(slotIndex) {
   return `${TOWERS[type].name} Lv.${level}→${level + 1} 薪 ${cost} ／ 威力 ${shortNumber(dmg)} → ${shortNumber(next)} (U)`;
 }
 
+function menuTitle() {
+  const title = document.createElement('div');
+  title.dataset.testid = 'menu-title';
+  title.textContent = '建てる塔を選ぼう';
+  return title;
+}
+
 function closeMenu() {
   menuSlot = null;
   menuHoverType = null;
@@ -186,7 +201,7 @@ function openMenu(slotIndex) {
     buttons = [menuButton('level-up', levelUpLabel(slotIndex), levelUpSelected)];
   }
   const menu = element('menu');
-  menu.replaceChildren(...buttons);
+  menu.replaceChildren(...(tower ? buttons : [menuTitle(), ...buttons]));
   menu.hidden = false;
   placeMenu(menu, STAGES[run.stageIndex].slots[slotIndex]);
   refreshMenu();
@@ -206,7 +221,7 @@ function placeMenu(menu, slot) {
 function refreshMenu() {
   if (menuSlot === null) return;
   const tower = run.towers[menuSlot];
-  const buttons = element('menu').children;
+  const buttons = element('menu').querySelectorAll('button');
   if (!tower) {
     buildableTypes().forEach((type, i) => {
       buttons[i].disabled = run.gold < buildCost(run, type);
@@ -217,8 +232,24 @@ function refreshMenu() {
   }
 }
 
+function buildOn(slotIndex, type) {
+  if (!build(run, slotIndex, type)) return false;
+  firstTowerSlot ??= slotIndex;
+  return true;
+}
+
 function buildAt(type) {
-  if (build(run, menuSlot, type)) closeMenu();
+  if (buildOn(menuSlot, type)) closeMenu();
+}
+
+function clickSlot(slotIndex) {
+  const types = buildableTypes();
+  if (run.towers[slotIndex] || types.length > 1) {
+    openMenu(slotIndex);
+    return;
+  }
+  closeMenu();
+  buildOn(slotIndex, types[0]);
 }
 
 function levelUpSelected() {
@@ -252,6 +283,86 @@ function shownRange() {
   return { ...STAGES[run.stageIndex].slots[slotIndex], r: range };
 }
 
+function cheapestAffordable() {
+  return availableUpgrades(save)
+    .filter((upgrade) => upgrade.cost <= save.embers)
+    .sort((a, b) => a.cost - b.cost)[0];
+}
+
+function coachStep() {
+  return tutorialStep({
+    active: tutorialActive,
+    screen,
+    towerCount: screen === 'run' ? run.towers.filter(Boolean).length : 0,
+    leveledUp: screen === 'run' && run.towers.some((tower) => tower?.level > 1),
+    purchasedCount: save.purchased.length,
+    canBuySomething: Boolean(cheapestAffordable()),
+  });
+}
+
+function coachSlot(step) {
+  if (!TOWER_CLICK_STEPS.includes(step)) return null;
+  const index = step === 'level' ? firstTowerSlot : run.towers.findIndex((tower) => !tower);
+  return STAGES[run.stageIndex].slots[index];
+}
+
+// 台座のメニューは上半分では下に、下半分では上に開くので、吹き出しは反対側に出す
+function slotTarget(slot) {
+  const rect = canvas.getBoundingClientRect();
+  const scale = rect.width / canvas.width;
+  const radius = SLOT_CLICK_RADIUS * scale;
+  const x = rect.left + slot.x * scale;
+  const y = rect.top + slot.y * scale;
+  return { x, top: y - radius, bottom: y + radius, side: slot.y < canvas.height / 2 ? 'above' : 'below' };
+}
+
+function elementTarget(node, side) {
+  const { left, width, top, bottom } = node.getBoundingClientRect();
+  return { x: left + width / 2, top, bottom, side };
+}
+
+const COACHES = {
+  build: () => ({ text: 'ここをクリックして塔を建てよう', target: slotTarget(coachSlot('build')) }),
+  more: () => ({
+    text: `かげを倒すと薪がたまる。薪 ${buildCost(run, buildableTypes()[0])} で、ここにも塔を建てよう`,
+    target: slotTarget(coachSlot('more')),
+  }),
+  level: () => ({ text: '建てた塔をクリックすると、レベルアップできる', target: slotTarget(coachSlot('level')) }),
+  toTree: () => ({ text: '集めた火の粉で、灯の木の強化を買おう', target: elementTarget(element('to-tree'), 'below') }),
+  buy: () => ({
+    text: '光っている強化をクリックして買おう',
+    target: elementTarget(document.querySelector(`[data-testid="node-${cheapestAffordable().id}"]`), 'above'),
+  }),
+  sortie: () => ({ text: '出撃して、もう一度峠に挑もう', target: elementTarget(element('sortie'), 'below') }),
+};
+
+function placeCoach(coach, { x, top, bottom, side }) {
+  const { offsetWidth: width, offsetHeight: height } = coach;
+  const aboveTop = top - COACH_GAP - height;
+  const belowTop = bottom + COACH_GAP;
+  const fitsAbove = aboveTop >= COACH_MARGIN;
+  const fitsBelow = belowTop + height <= window.innerHeight - COACH_MARGIN;
+  const above = side === 'above' ? fitsAbove || !fitsBelow : !fitsBelow && fitsAbove;
+  const left = Math.max(COACH_MARGIN, Math.min(x - width / 2, document.documentElement.clientWidth - width - COACH_MARGIN));
+  const arrowX = Math.max(COACH_ARROW_INSET, Math.min(x - left, width - COACH_ARROW_INSET));
+  coach.dataset.side = above ? 'above' : 'below';
+  coach.style.left = `${left}px`;
+  coach.style.top = `${above ? aboveTop : belowTop}px`;
+  coach.style.setProperty('--arrow-x', `${arrowX}px`);
+}
+
+// 対象は画面の拡大・縮小やスクロールで動くので、毎フレーム置き直す
+function updateCoach() {
+  const coach = element('coach');
+  const step = howtoDialog.open ? null : coachStep();
+  coach.hidden = step === null;
+  if (step === null) return;
+  const { text, target } = COACHES[step]();
+  coach.dataset.step = step;
+  if (coach.textContent !== text) coach.textContent = text;
+  placeCoach(coach, target);
+}
+
 function runView(time) {
   return {
     time,
@@ -261,6 +372,7 @@ function runView(time) {
       return cost !== null && run.gold >= cost;
     }),
     range: shownRange(),
+    focus: ['build', 'more'].includes(coachStep()) ? coachSlot(coachStep()) : null,
   };
 }
 
@@ -290,7 +402,7 @@ function updateHud() {
   updateEmbers();
   element('speed-button').textContent = `${speed}x (F)`;
   element('pause-button').textContent = paused ? '再開 (Space)' : '一時停止 (Space)';
-  element('guide').hidden = hasTower();
+  element('guide').hidden = hasTower() || tutorialActive;
 }
 
 function frame(nowMs) {
@@ -308,6 +420,7 @@ function frame(nowMs) {
     refreshMenu();
     advanceCountUp(seconds);
   }
+  updateCoach();
   requestAnimationFrame(frame);
 }
 
@@ -350,7 +463,7 @@ canvas.addEventListener('click', (event) => {
   if (screen !== 'run') return;
   const slotIndex = slotAt(event);
   if (slotIndex === -1) closeMenu();
-  else openMenu(slotIndex);
+  else clickSlot(slotIndex);
 });
 document.addEventListener('keydown', onKeyDown);
 element('speed-button').addEventListener('click', cycleSpeed);
@@ -367,6 +480,6 @@ for (const id of ['howto-open', 'howto-open-tree']) {
 for (const id of ['title-howto', 'dialog-howto']) {
   element(id).append(element('howto-template').content.cloneNode(true));
 }
-element('title-start').textContent = save.runs === 0 ? 'はじめる' : 'つづきから';
+element('title-start').textContent = isFirstPlay() ? 'はじめる' : 'つづきから';
 showScreen('title');
 requestAnimationFrame(frame);
