@@ -4,8 +4,8 @@ import { build, buildCost, createRun, levelUp, levelUpCost, nextWaveSec, step, t
 import { createEffects, drawRun } from './render.js';
 import { advanceCountUp, drawResult } from './result.js';
 import { eraseSave, loadSave, storeSave } from './storage.js';
-import { tapWord } from './touch.js';
-import { drawTree } from './tree.js';
+import { isSmallScreen, isTouch, tapWord } from './touch.js';
+import { clearSelection, drawTree } from './tree.js';
 import { tutorialStep } from './tutorial.js';
 import { toLogical, toView, viewSize } from './view.js';
 
@@ -21,8 +21,6 @@ const COACH_GAP = 14;
 const COACH_MARGIN = 8;
 // 三角が吹き出しの角丸からはみ出さない最小の距離
 const COACH_ARROW_INSET = 16;
-// style.css の小さい画面のメディアクエリと同じ条件
-const smallScreenQuery = window.matchMedia('(max-width: 700px), (max-height: 500px)');
 
 const params = new URLSearchParams(location.search);
 const element = (id) => document.getElementById(id);
@@ -120,6 +118,7 @@ function showEnding() {
 function openTree() {
   selectedStage = lastOpenStage(save);
   showScreen('tree');
+  clearSelection();
   refreshTree();
 }
 
@@ -259,7 +258,7 @@ const clamp = (value, max) => Math.max(0, Math.min(value, max));
 // 画面の端の台座でもメニューがはみ出ないように、内側へ寄せる
 function placeMenu(menu, slot) {
   // 小さい画面では CSS で下端に固定する
-  if (smallScreenQuery.matches) {
+  if (isSmallScreen()) {
     menu.style.left = '';
     menu.style.top = '';
     return;
@@ -336,7 +335,7 @@ function togglePause() {
 }
 
 // シートは台座から離れて出るので、開いている間は選んだ台座を示し続ける
-const sheetSlot = () => (smallScreenQuery.matches ? menuSlot : null);
+const sheetSlot = () => (isSmallScreen() ? menuSlot : null);
 
 // 空の台座には、最初に選べる塔の射程を出す
 function shownRange() {
@@ -384,6 +383,17 @@ function elementTarget(node, side) {
   return { x: left + width / 2, top, bottom, side };
 }
 
+// タッチでは選んでから買うので、買える強化を選んだあとは「買う」を指す
+function buyCoach() {
+  const buyButton = isTouch() && document.querySelector('[data-testid="node-buy"]:enabled');
+  if (buyButton) return { text: '「買う」をタップして強化しよう', target: elementTarget(buyButton, 'below') };
+  const node = document.querySelector(`[data-testid="node-${cheapestAffordable().id}"]`);
+  return {
+    text: `光っている強化を${tapWord()}して${isTouch() ? '選ぼう' : '買おう'}`,
+    target: elementTarget(node, 'above'),
+  };
+}
+
 const COACHES = {
   build: () => ({ text: `ここを${tapWord()}して塔を建てよう`, target: slotTarget(coachSlot('build')) }),
   more: () => ({
@@ -392,10 +402,7 @@ const COACHES = {
   }),
   level: () => ({ text: `建てた塔を${tapWord()}すると、レベルアップできる`, target: slotTarget(coachSlot('level')) }),
   toTree: () => ({ text: '集めた火の粉で、灯の木の強化を買おう', target: elementTarget(element('to-tree'), 'below') }),
-  buy: () => ({
-    text: `光っている強化を${tapWord()}して買おう`,
-    target: elementTarget(document.querySelector(`[data-testid="node-${cheapestAffordable().id}"]`), 'above'),
-  }),
+  buy: buyCoach,
   sortie: () => ({ text: '出撃して、もう一度峠に挑もう', target: elementTarget(element('sortie'), 'below') }),
 };
 
@@ -445,9 +452,11 @@ function runView(time) {
 }
 
 function updateNextWave() {
-  const startSec = nextWaveSec(run);
+  const ended = screen !== 'run';
+  const startSec = ended ? null : nextWaveSec(run);
   // 行の折り返しが変わらないよう、消すときも幅は残す
   element('hud-next').style.visibility = startSec === null ? 'hidden' : 'visible';
+  if (ended) element('hud-next').textContent = '';
   if (startSec === null) return;
   element('hud-next').textContent = hasTower()
     ? `次の波まで ${Math.max(0, Math.ceil(startSec - run.time))} 秒`

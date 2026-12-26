@@ -1,5 +1,6 @@
 import { TOWERS, STAGES, UPGRADES, BAL } from '../sim/data.js';
 import { availableUpgrades, computeStats, isStageCleared, lastOpenStage } from '../sim/meta.js';
+import { isSmallScreen, isTouch, SMALL_SCREEN, tapWord } from './touch.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const NODE_RADIUS = 16;
@@ -37,6 +38,21 @@ const ICONS = {
   t: [['path', { d: 'M2 -10 L-6 2 L-1 2 L-2 10 L6 -2 L1 -2 Z' }]],
 };
 const TOOLTIP_OFFSET = 14;
+const PORTRAIT = '(orientation: portrait)';
+const ROUND_VIEWBOX = '-430 -445 860 840';
+const NODES_PER_BRANCH = Object.keys(NODE_PLACES).length;
+// 格子の寸法は viewBox の単位。縦 390×844・横 844×390 でほぼ 1 単位 = 1px になる
+const GRID = {
+  columns: { cellWidth: 72, cellHeight: 60, labelWidth: 0, labelHeight: 28 },
+  rows: { cellWidth: 62, cellHeight: 72, labelWidth: 64, labelHeight: 0 },
+};
+const GRID_NODE_RADIUS = 13;
+const GRID_NAME_Y = 26;
+const GRID_COST_Y = 38;
+// 円と名前をまとめて押せるようにする範囲
+const GRID_HIT = { x: -30, y: -16, width: 60, height: 56 };
+// 1 段飛ばしの線が、間のノードの円に重ならないように曲げる量
+const LINK_BOW = 48;
 
 const element = (id) => document.getElementById(id);
 
@@ -52,8 +68,30 @@ function branchPoint(key, along, side) {
   };
 }
 
-function nodePosition(id) {
-  return branchPoint(id[0], ...NODE_PLACES[Number(id.slice(1))]);
+function layoutKind() {
+  if (!isSmallScreen()) return 'round';
+  return window.matchMedia(PORTRAIT).matches ? 'columns' : 'rows';
+}
+
+// 縦長は枝が列、横長は枝が行
+function gridCell(layout, branch, step) {
+  const { cellWidth, cellHeight, labelWidth, labelHeight } = GRID[layout];
+  const [column, row] = layout === 'columns' ? [branch, step] : [step, branch];
+  return { x: labelWidth + cellWidth * (column + 0.5), y: labelHeight + cellHeight * row - GRID_HIT.y };
+}
+
+function gridViewBox(layout) {
+  const { cellWidth, cellHeight, labelWidth, labelHeight } = GRID[layout];
+  const [columns, rows] = layout === 'columns' ? [BRANCHES.length, NODES_PER_BRANCH] : [NODES_PER_BRANCH, BRANCHES.length];
+  return `0 0 ${labelWidth + cellWidth * columns} ${labelHeight + cellHeight * rows}`;
+}
+
+const branchIndex = (key) => BRANCHES.findIndex((b) => b.key === key);
+
+function nodePosition(layout, id) {
+  const number = Number(id.slice(1));
+  if (layout === 'round') return branchPoint(id[0], ...NODE_PLACES[number]);
+  return gridCell(layout, branchIndex(id[0]), number - 1);
 }
 
 function svg(tag, attributes, text) {
@@ -86,6 +124,32 @@ function stateText(save, upgrade, state) {
   return `前提：${missing.join('・')}が必要`;
 }
 
+function upgradeLines(save, upgrade, state) {
+  return [upgrade.name, upgrade.desc, `費用 ${upgrade.cost}`, stateText(save, upgrade, state)];
+}
+
+let selectedId = null;
+
+export function clearSelection() {
+  selectedId = null;
+}
+
+function drawDetail(save, onBuy) {
+  const detail = element('node-detail');
+  detail.hidden = !isTouch();
+  const upgrade = UPGRADES.find((u) => u.id === selectedId);
+  if (!upgrade) {
+    detail.replaceChildren(html('div', '強化をタップすると、内容が出る'));
+    return;
+  }
+  const state = nodeState(save, upgrade, availableUpgrades(save));
+  const button = html('button', '買う');
+  button.dataset.testid = 'node-buy';
+  button.disabled = state !== 'affordable';
+  button.addEventListener('click', () => onBuy(upgrade.id));
+  detail.replaceChildren(...upgradeLines(save, upgrade, state).map((line) => html('div', line)), button);
+}
+
 function showTooltip(event, lines) {
   const tooltip = element('tooltip');
   tooltip.replaceChildren(...lines.map((line) => html('div', line)));
@@ -101,8 +165,11 @@ function hideTooltip() {
   element('tooltip').hidden = true;
 }
 
-function drawNode(save, upgrade, state, onBuy) {
-  const { x, y } = nodePosition(upgrade.id);
+function drawNode(layout, save, upgrade, state, onPick) {
+  const { x, y } = nodePosition(layout, upgrade.id);
+  const grid = layout !== 'round';
+  const nameY = grid ? GRID_NAME_Y : NAME_Y;
+  const costY = grid ? GRID_COST_Y : COST_Y;
   const node = svg('g', {
     class: 'node',
     transform: `translate(${x} ${y})`,
@@ -112,35 +179,78 @@ function drawNode(save, upgrade, state, onBuy) {
   });
   const icon = svg('g', { class: 'icon' });
   icon.append(...ICONS[upgrade.id[0]].map(([tag, attributes]) => svg(tag, attributes)));
-  node.append(svg('circle', { class: 'disc', r: NODE_RADIUS }), icon);
-  if (state !== 'locked') node.append(svg('text', { y: NAME_Y }, upgrade.name));
+  if (grid || isTouch()) node.append(svg('rect', { class: 'hit', ...GRID_HIT }));
+  node.append(svg('circle', { class: 'disc', r: grid ? GRID_NODE_RADIUS : NODE_RADIUS }), icon);
+  if (state !== 'locked') node.append(svg('text', { y: nameY }, upgrade.name));
   if (state === 'affordable' || state === 'poor') {
-    node.append(svg('text', { class: 'cost', y: COST_Y }, `✦${upgrade.cost}`));
+    node.append(svg('text', { class: 'cost', y: costY }, `✦${upgrade.cost}`));
   }
-  const lines = [upgrade.name, upgrade.desc, `費用 ${upgrade.cost}`, stateText(save, upgrade, state)];
+  node.addEventListener('click', () => onPick(upgrade.id));
+  // タップでもマウスのイベントが届くので、タッチではツールチップを付けない
+  if (isTouch()) {
+    if (upgrade.id === selectedId) node.setAttribute('data-selected', 'true');
+    return node;
+  }
+  const lines = upgradeLines(save, upgrade, state);
   node.addEventListener('mousemove', (event) => showTooltip(event, lines));
   node.addEventListener('mouseleave', hideTooltip);
-  node.addEventListener('click', () => onBuy(upgrade.id));
   return node;
 }
 
-function drawNodes(save, onBuy) {
+function drawLink(layout, parentId, childId) {
+  const from = parentId ? nodePosition(layout, parentId) : { x: 0, y: 0 };
+  const to = nodePosition(layout, childId);
+  if (layout === 'round') return svg('line', { class: 'link', x1: from.x, y1: from.y, x2: to.x, y2: to.y });
+  const skips = Number(childId.slice(1)) - Number(parentId.slice(1)) > 1;
+  const bow = skips ? LINK_BOW * (Number(childId.slice(1)) % 2 ? 1 : -1) : 0;
+  const [bowX, bowY] = layout === 'columns' ? [bow, 0] : [0, bow];
+  const control = `${(from.x + to.x) / 2 + bowX} ${(from.y + to.y) / 2 + bowY}`;
+  return svg('path', { class: 'link', d: `M${from.x} ${from.y} Q${control} ${to.x} ${to.y}` });
+}
+
+function branchLabel(layout, { key, name }) {
+  const attributes = { class: 'branch-name', 'data-branch': key };
+  if (layout === 'round') {
+    const { x, y } = branchPoint(key, BRANCH_LABEL_DISTANCE, BRANCH_LABEL_SIDE);
+    return svg('text', { ...attributes, x, y: y + 5 }, name);
+  }
+  const { x, y } = gridCell(layout, branchIndex(key), 0);
+  const { labelWidth, labelHeight } = GRID[layout];
+  const place = layout === 'columns' ? { x, y: labelHeight - 10 } : { x: labelWidth / 2, y: y + 5 };
+  return svg('text', { ...attributes, ...place }, name);
+}
+
+function drawNodes(layout, save, onPick) {
   const available = availableUpgrades(save);
   const links = [];
   const nodes = [];
+  // 格子では中央のかがり火を省くので、前提の無い強化には線を引かない
+  const rootParents = layout === 'round' ? [null] : [];
   for (const upgrade of UPGRADES) {
-    const { x, y } = nodePosition(upgrade.id);
-    const parents = upgrade.requires.length ? upgrade.requires.map(nodePosition) : [{ x: 0, y: 0 }];
-    for (const parent of parents) {
-      links.push(svg('line', { class: 'link', x1: parent.x, y1: parent.y, x2: x, y2: y }));
+    for (const parent of upgrade.requires.length ? upgrade.requires : rootParents) {
+      links.push(drawLink(layout, parent, upgrade.id));
     }
-    nodes.push(drawNode(save, upgrade, nodeState(save, upgrade, available), onBuy));
+    nodes.push(drawNode(layout, save, upgrade, nodeState(save, upgrade, available), onPick));
   }
-  const labels = BRANCHES.map(({ key, name }) => {
-    const { x, y } = branchPoint(key, BRANCH_LABEL_DISTANCE, BRANCH_LABEL_SIDE);
-    return svg('text', { class: 'branch-name', 'data-branch': key, x, y: y + 5 }, name);
-  });
-  element('tree-svg').replaceChildren(...links, svg('circle', { class: 'core', r: CORE_RADIUS }), ...labels, ...nodes);
+  const core = layout === 'round' ? [svg('circle', { class: 'core', r: CORE_RADIUS })] : [];
+  const labels = BRANCHES.map((branch) => branchLabel(layout, branch));
+  const tree = element('tree-svg');
+  tree.setAttribute('viewBox', layout === 'round' ? ROUND_VIEWBOX : gridViewBox(layout));
+  tree.replaceChildren(...links, ...core, ...labels, ...nodes);
+}
+
+// 小さい画面では、木と購入の操作を画面に収めるために、残りをメニューへ移す
+function placeMenuItems(small) {
+  const items = [element('stats'), element('howto-open-tree'), element('erase-save')];
+  element('tree-menu-open').hidden = !small;
+  if (small) {
+    element('tree-menu-body').append(...items);
+    return;
+  }
+  const [stats, ...buttons] = items;
+  element('tree-menu').close();
+  element('stages').before(stats);
+  element('panel').append(...buttons);
 }
 
 const multiplier = (value) => `×${value.toFixed(2)}`;
@@ -193,15 +303,38 @@ function drawStages(save, selectedStage, onSelectStage) {
 function guideText(save) {
   const available = availableUpgrades(save);
   if (available.length > 0 && !available.some((u) => u.cost <= save.embers)) return '出撃して火の粉を集めよう';
-  return save.purchased.length === 0 ? '光っている強化をクリックして買おう' : '『出撃』でもう一度';
+  return save.purchased.length === 0 ? `光っている強化を${tapWord()}して買おう` : '『出撃』でもう一度';
 }
 
-export function drawTree(save, { selectedStage, previousStats = null, onBuy, onSelectStage }) {
+let lastDraw = null;
+
+export function drawTree(save, options) {
+  const { selectedStage, previousStats = null, onBuy, onSelectStage } = options;
+  lastDraw = [save, { ...options, previousStats: null }];
+  const layout = layoutKind();
   hideTooltip();
+  placeMenuItems(layout !== 'round');
   element('tree-embers').textContent = save.embers;
   element('tree-count').textContent = `購入 ${save.purchased.length}/${UPGRADES.length}`;
   element('tree-guide').textContent = guideText(save);
-  drawNodes(save, onBuy);
+  const select = (id) => {
+    selectedId = id;
+    drawTree(...lastDraw);
+  };
+  drawNodes(layout, save, isTouch() ? select : onBuy);
+  drawDetail(save, onBuy);
   drawStats(computeStats(save.purchased), previousStats);
   drawStages(save, selectedStage, onSelectStage);
 }
+
+function redraw() {
+  if (lastDraw && !element('tree-screen').hidden) drawTree(...lastDraw);
+}
+
+window.addEventListener('resize', redraw);
+for (const query of [SMALL_SCREEN, PORTRAIT]) window.matchMedia(query).addEventListener('change', redraw);
+element('tree-menu-open').addEventListener('click', () => element('tree-menu').showModal());
+// 開いたまま画面が切り替わると、ページ全体が操作できなくなる
+element('erase-save').addEventListener('click', () => element('tree-menu').close());
+// メニューの中の Enter が、出撃のキー操作にならないようにする
+element('tree-menu').addEventListener('keydown', (event) => event.stopPropagation());

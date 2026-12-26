@@ -75,13 +75,19 @@
     <aside id="panel">
       <p class="big">火の粉 <span id="tree-embers" data-testid="tree-embers"></span></p>
       <p id="tree-count"></p>
+      <div id="node-detail" data-testid="node-detail" hidden></div>
       <dl id="stats"></dl>
       <div id="stages"></div>
       <p id="tree-guide"></p>
-      <button id="sortie" data-testid="sortie">出撃 (Enter)</button>
+      <button id="sortie" data-testid="sortie">出撃 <span class="key-hint">(Enter)</span></button>
       <button id="howto-open-tree" data-testid="howto-open-tree">遊び方</button>
       <button id="erase-save">セーブを消す</button>
+      <button id="tree-menu-open" data-testid="tree-menu-open" hidden>メニュー</button>
     </aside>
+    <dialog id="tree-menu" data-testid="tree-menu">
+      <div id="tree-menu-body"></div>
+      <form method="dialog"><button data-testid="tree-menu-close">閉じる</button></form>
+    </dialog>
     <div id="tooltip" hidden></div>
   </section>
 
