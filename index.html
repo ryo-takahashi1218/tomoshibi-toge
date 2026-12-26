@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ともしび峠</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="src/ui/main.js"></script>
+</head>
+<body>
+  <section id="run-screen" hidden>
+    <header id="hud">
+      <span id="hud-stage"></span>
+      <span class="hud-hp">拠点 <span class="bar"><span id="hud-hp-fill"></span></span> <span id="hud-hp"></span></span>
+      <span>薪 <span id="hud-gold" data-testid="hud-gold"></span></span>
+      <span>波 <span id="hud-wave" data-testid="hud-wave"></span></span>
+      <span>火の粉 <span id="hud-embers"></span></span>
+      <span id="hud-next">次の波まで <span id="hud-next-sec"></span> 秒</span>
+      <span class="hud-buttons">
+        <button id="speed-button"></button>
+        <button id="pause-button"></button>
+      </span>
+    </header>
+    <div id="field">
+      <canvas id="canvas" data-testid="canvas" width="960" height="540"></canvas>
+      <p id="guide">光る台座をクリックして塔を建てよう</p>
+      <div id="menu" hidden></div>
+      <div id="result" class="overlay" data-testid="result" hidden>
+        <h2 id="result-title"></h2>
+        <p>波 <span id="result-wave" data-testid="result-wave"></span>/<span id="result-wave-count"></span> まで到達</p>
+        <div id="result-bar"></div>
+        <p id="result-best">自己ベスト更新</p>
+        <p>倒した数 <span id="result-kills"></span></p>
+        <p class="big">火の粉 +<span id="result-embers" data-testid="result-embers"></span></p>
+        <p id="result-pity"></p>
+        <p id="result-unlock"></p>
+        <button id="to-tree" data-testid="to-tree">灯の木へ (Enter)</button>
+      </div>
+      <div id="ending" class="overlay" hidden>
+        <h2>峠を越えた</h2>
+        <p id="ending-summary"></p>
+        <button id="continue-button">続ける</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tree-screen" data-testid="tree" hidden>
+    <svg id="tree-svg" viewBox="-430 -445 860 840"></svg>
+    <aside id="panel">
+      <p class="big">火の粉 <span id="tree-embers" data-testid="tree-embers"></span></p>
+      <p id="tree-count"></p>
+      <dl id="stats"></dl>
+      <div id="stages"></div>
+      <p id="tree-guide"></p>
+      <button id="sortie" data-testid="sortie">出撃 (Enter)</button>
+      <button id="erase-save">セーブを消す</button>
+    </aside>
+    <div id="tooltip" hidden></div>
+  </section>
+</body>
+</html>
