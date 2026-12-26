@@ -1,7 +1,7 @@
 import { STAGES, TICKS_PER_SEC, TOWERS } from '../sim/data.js';
 import { applyRunResult, availableUpgrades, buy, computeStats, lastOpenStage, newSave } from '../sim/meta.js';
 import { build, buildCost, createRun, levelUp, levelUpCost, nextWaveSec, step, towerInfo } from '../sim/run.js';
-import { createEffects, drawRun } from './render.js';
+import { createEffects, drawRun, FOCUS_OUTER_RADIUS } from './render.js';
 import { advanceCountUp, drawResult } from './result.js';
 import { eraseSave, loadSave, storeSave } from './storage.js';
 import { isSmallScreen, isTouch, tapWord } from './touch.js';
@@ -19,6 +19,7 @@ const MAX_FRAME_SEC = 0.1;
 const TOWER_CLICK_STEPS = ['build', 'more', 'level'];
 const COACH_GAP = 14;
 const COACH_MARGIN = 8;
+const SHEET_GAP = 8;
 // 三角が吹き出しの角丸からはみ出さない最小の距離
 const COACH_ARROW_INSET = 16;
 
@@ -211,6 +212,7 @@ function closeMenu() {
   menuSlot = null;
   menuHoverType = null;
   element('menu').hidden = true;
+  shiftCanvas(0);
 }
 
 function openMenu(slotIndex) {
@@ -258,6 +260,23 @@ function onScreen(point) {
 
 const clamp = (value, max) => Math.max(0, Math.min(value, max));
 
+function shiftCanvas(px) {
+  canvas.style.transform = px > 0 ? `translateY(${-px}px)` : '';
+}
+
+// getBoundingClientRect はずらしたあとの位置を返すので、ずらす前の上端は offsetTop から出す
+function keepAboveSheet(menu, slot) {
+  if (!isSmallScreen()) {
+    shiftCanvas(0);
+    return;
+  }
+  const scale = canvas.offsetWidth / canvas.width;
+  const top = element('field').getBoundingClientRect().top + canvas.offsetTop;
+  const y = top + toView(slot, isPortrait()).y * scale;
+  const extent = Math.max(MIN_TAP_RADIUS_PX, FOCUS_OUTER_RADIUS * scale);
+  shiftCanvas(Math.ceil(y + extent + SHEET_GAP - menu.getBoundingClientRect().top));
+}
+
 // 画面の端の台座でもメニューがはみ出ないように、内側へ寄せる
 function placeMenu(menu, slot) {
   // 小さい画面では CSS で下端に固定する
@@ -278,7 +297,8 @@ function placeMenu(menu, slot) {
 // 薪はラン中に増えるので、灰色かどうかを毎フレーム更新する
 function refreshMenu() {
   if (menuSlot === null) return;
-  placeMenu(element('menu'), STAGES[run.stageIndex].slots[menuSlot]);
+  const slot = STAGES[run.stageIndex].slots[menuSlot];
+  placeMenu(element('menu'), slot);
   const tower = run.towers[menuSlot];
   const buttons = element('menu').querySelectorAll('button');
   if (!tower) {
@@ -289,6 +309,8 @@ function refreshMenu() {
     const cost = levelUpCost(run, menuSlot);
     buttons[0].disabled = cost === null || run.gold < cost;
   }
+  // ボタンの状態でシートの高さが決まったあとに測る
+  keepAboveSheet(element('menu'), slot);
 }
 
 function buildOn(slotIndex, type) {

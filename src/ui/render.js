@@ -8,6 +8,7 @@ const ROAD_WIDTH = 34;
 const ROAD_EDGE_WIDTH = 3;
 const SLOT_RADIUS = 20;
 const FOCUS_RING = { gap: 12, width: 4, color: '#ffd27a', blur: 16 };
+export const FOCUS_OUTER_RADIUS = SLOT_RADIUS + FOCUS_RING.gap + FOCUS_RING.width / 2;
 const TOWER_SIZE = 16;
 const HP_BAR_HEIGHT = 4;
 const BOSS_BAR = { width: 360, height: 10, top: 34, portraitMargin: 40 };

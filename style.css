@@ -204,6 +204,9 @@ button.coach-target { outline: 3px solid var(--fire); outline-offset: 1px; anima
 @media (max-width: 700px) and (orientation: landscape), (max-height: 500px) and (orientation: landscape) {
   #tree-svg { height: calc(100vh - 16px); height: calc(100dvh - max(8px, env(safe-area-inset-top)) - max(8px, env(safe-area-inset-bottom))); min-height: 270px; }
   #panel { width: 260px; }
+  /* 5 列だと列が狭く、ステージ名が語の途中で折り返す */
+  #stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #stages button > * { white-space: nowrap; }
 }
 
 @media (pointer: coarse) {
@@ -216,7 +219,8 @@ button.coach-target { outline: 3px solid var(--fire); outline-offset: 1px; anima
 
 @media (max-width: 700px), (max-height: 500px) {
   #run-screen { --run-width: 100vw; width: 100%; }
-  #field { flex: 1; }
+  #field { flex: 1; overflow: hidden; }
+  canvas { transition: transform 150ms ease-out; }
   #hud { flex: none; gap: 0 8px; padding: 4px 8px; font-size: 13px; align-content: center; overflow: hidden; }
   #hud-stage { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #hud-next { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -224,6 +228,7 @@ button.coach-target { outline: 3px solid var(--fire); outline-offset: 1px; anima
   .bar { width: 28px; }
   .hud-buttons button { padding: 4px 10px; }
 }
+@media (prefers-reduced-motion: reduce) { canvas { transition: none; } }
 @media (max-width: 700px) and (orientation: portrait), (max-height: 500px) and (orientation: portrait) {
   #hud { height: 80px; }
   #hud::after { content: ''; order: 1; flex-basis: 100%; }
