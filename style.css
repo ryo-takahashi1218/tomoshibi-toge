@@ -7,6 +7,7 @@
   --dim: #555a6e;
 }
 * { box-sizing: border-box; }
+html, body { overscroll-behavior: none; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; }
 button {
@@ -18,42 +19,69 @@ button {
   font: inherit;
   cursor: pointer;
 }
+button, canvas { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+button { touch-action: manipulation; }
 button:disabled { border-color: var(--dim); color: #8a8fa6; cursor: default; }
 .big { font-size: 1.5rem; color: var(--fire); }
 
-#title-screen { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; }
+#title-screen { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); text-align: center; }
 #title-screen h1 { margin: 0; font-size: 3rem; color: var(--fire); }
 #title-screen p { margin: 0; line-height: 1.7; }
 #title-start { font-size: 1.25rem; padding: 10px 32px; }
 #howto-dialog { background: var(--bg); color: var(--text); border: 1px solid var(--fire); border-radius: 10px; text-align: center; }
+#howto-dialog { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+#howto-dialog[open] { display: flex; flex-direction: column; }
+#dialog-howto { min-height: 0; overflow-y: auto; }
 #howto-dialog::backdrop { background: rgb(0 0 0 / 60%); }
 #howto-dialog h2 { margin: 0 0 12px; color: var(--fire); }
-#howto-dialog form { margin-top: 12px; }
+#howto-dialog form { flex: none; margin-top: 12px; }
 .bonfire { font-size: 2.5rem; line-height: 1; color: var(--fire); text-shadow: 0 0 18px var(--fire); }
 .howto { padding: 8px 20px; background: var(--panel); border-radius: 8px; text-align: left; line-height: 1.8; }
 .howto dl { display: grid; grid-template-columns: auto 1fr; gap: 0 12px; max-width: 560px; margin: 8px 0 0; font-size: 0.85rem; line-height: 1.6; }
 .howto dt { color: var(--frost); }
 .howto dd { margin: 0; }
 
-#run-screen { width: min(100%, 1200px, (100vh - 60px) * 16 / 9); margin: 0 auto; }
-#hud { display: flex; gap: 18px; align-items: center; padding: 8px; flex-wrap: wrap; }
+#run-screen {
+  --run-width: min(100vw, 1200px, (100vh - 60px) * 16 / 9);
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 1200px, (100vh - 60px) * 16 / 9);
+  height: 100vh;
+  height: 100dvh;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  overflow: hidden;
+}
+#hud { display: flex; gap: 18px; align-items: center; padding: 8px; flex-wrap: wrap; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hud-buttons { margin-left: auto; display: flex; gap: 6px; }
-#hud-embers { display: inline-block; transform-origin: left center; margin-right: 8px; color: var(--fire); font-weight: bold; }
+/* 文言や数字が変わっても折り返しの位置が変わらないよう、幅を確保する */
+#hud-next { flex: 0 0 11em; }
+#pause-button { min-width: 10em; }
+#hud-hp { display: inline-block; min-width: 5ch; }
+#hud-gold { display: inline-block; min-width: 3ch; }
+#hud-embers { display: inline-block; transform-origin: left center; min-width: 2ch; color: var(--fire); font-weight: bold; }
 #hud-next { color: var(--frost); }
 .bar { display: inline-block; width: 100px; height: 8px; background: #33202a; }
 #hud-hp-fill { display: block; height: 100%; background: var(--fire); }
-#field { position: relative; }
-canvas { display: block; width: 100%; aspect-ratio: 16 / 9; cursor: pointer; }
+#field { position: relative; flex: 0 1 calc(var(--run-width) * 9 / 16); min-height: 0; display: flex; align-items: center; justify-content: center; container-type: size; }
+canvas { display: block; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; touch-action: none; cursor: pointer; }
+@media (orientation: portrait) {
+  #run-screen { width: 100%; }
+  #field { flex: 1; }
+  canvas { width: min(100cqw, 100cqh * 9 / 16); aspect-ratio: 9 / 16; }
+}
 #guide { position: absolute; top: 8px; width: 100%; margin: 0; text-align: center; color: var(--fire); pointer-events: none; }
-#menu { position: absolute; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--panel); border-radius: 8px; white-space: nowrap; }
+#menu { position: fixed; display: flex; flex-direction: column; gap: 4px; padding: 6px; background: var(--panel); border-radius: 8px; white-space: nowrap; }
 #menu button { min-height: 40px; }
+#menu [data-testid="tower-info"], #menu [data-testid="menu-close"] { display: none; }
 .overlay {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
+  overflow-y: auto;
   background: rgb(11 15 30 / 85%);
 }
 .overlay p { margin: 4px; }
@@ -96,7 +124,8 @@ canvas { display: block; width: 100%; aspect-ratio: 16 / 9; cursor: pointer; }
   border-radius: 10px;
   box-shadow: 0 0 14px var(--fire);
   font-weight: bold;
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100vw - 16px);
   pointer-events: none;
   animation: bob 0.8s ease-in-out infinite alternate;
 }
@@ -140,4 +169,68 @@ canvas { display: block; width: 100%; aspect-ratio: 16 / 9; cursor: pointer; }
   #sortie { order: -2; }
   #stages { order: -1; }
   #sortie, #stages button, #howto-open-tree, #erase-save { min-height: 44px; }
+}
+
+@media (pointer: coarse) {
+  .key-hint { display: none; }
+  #menu button, #title-start, .overlay button, #howto-dialog button { min-height: 44px; }
+  #hud button { min-height: 44px; }
+  #pause-button { min-width: 6em; }
+}
+
+@media (max-width: 700px), (max-height: 500px) {
+  #run-screen { --run-width: 100vw; width: 100%; }
+  #field { flex: 1; }
+  #hud { flex: none; gap: 0 8px; padding: 4px 8px; font-size: 13px; align-content: center; overflow: hidden; }
+  #hud-stage { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #hud-next { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #hud-hp, #hud-gold, #hud-embers { min-width: 0; }
+  .bar { width: 28px; }
+  .hud-buttons button { padding: 4px 10px; }
+}
+@media (max-width: 700px) and (orientation: portrait), (max-height: 500px) and (orientation: portrait) {
+  #hud { height: 80px; }
+  #hud::after { content: ''; order: 1; flex-basis: 100%; }
+  #hud-next, .hud-buttons { order: 2; }
+}
+@media (max-width: 700px) and (orientation: landscape), (max-height: 500px) and (orientation: landscape) {
+  #hud { height: 52px; flex-wrap: nowrap; }
+}
+
+@media (max-width: 700px), (max-height: 500px) {
+  #menu { left: 0; right: 0; bottom: 0; white-space: normal; text-align: center; border-top: 1px solid var(--fire); border-radius: 8px 8px 0 0; padding: 6px max(6px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); }
+  #menu [data-testid="tower-info"], #menu [data-testid="menu-close"] { display: block; }
+}
+@media (max-width: 700px) and (orientation: landscape), (max-height: 500px) and (orientation: landscape) {
+  #menu { flex-direction: row; align-items: center; font-size: 12px; }
+  #menu div { flex: 0 1 9em; }
+  #menu button { flex: 1 1 0; min-width: 0; padding: 4px 6px; }
+  #menu [data-testid="menu-close"] { flex: none; }
+}
+
+@media (max-width: 700px), (max-height: 500px) {
+  #title-screen { gap: 8px; }
+  #title-screen h1 { font-size: 2rem; }
+  #title-screen p { font-size: 0.9rem; line-height: 1.5; }
+  .bonfire { font-size: 1.75rem; }
+  .howto { padding: 8px 12px; font-size: 0.85rem; line-height: 1.6; }
+  .howto ol { margin: 0; padding-left: 20px; }
+  /* 開いた直後に「はじめる」が見えるよう、遊び方より上に置く */
+  #title-howto { order: 1; }
+  #howto-dialog { max-width: calc(100vw - 16px); padding: 10px; }
+  #howto-dialog h2 { margin-bottom: 6px; font-size: 1.1rem; }
+  #howto-dialog form { margin-top: 8px; }
+}
+@media (max-width: 700px) and (orientation: landscape), (max-height: 500px) and (orientation: landscape) {
+  /* 左に題名と開始ボタン、右に遊び方 */
+  #title-screen { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, auto); align-content: center; justify-items: center; column-gap: 16px; }
+  #title-screen > * { grid-column: 1; }
+  #title-howto { grid-column: 2; grid-row: 1 / -1; align-self: center; }
+  #howto-dialog { width: 640px; }
+  /* 「灯の木へ」の下に案内の吹き出しが入るよう、中身を少し上に寄せる */
+  .overlay { padding-bottom: 24px; }
+  .overlay h2 { margin: 0; font-size: 1.2rem; }
+  .overlay p { margin: 1px; }
+  .overlay .big { font-size: 1.2rem; }
+  #result-bar { margin: 2px 0 18px; }
 }

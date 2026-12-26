@@ -4,12 +4,15 @@ import { build, buildCost, createRun, levelUp, levelUpCost, nextWaveSec, step, t
 import { createEffects, drawRun } from './render.js';
 import { advanceCountUp, drawResult } from './result.js';
 import { eraseSave, loadSave, storeSave } from './storage.js';
+import { tapWord } from './touch.js';
 import { drawTree } from './tree.js';
 import { tutorialStep } from './tutorial.js';
+import { toLogical, toView, viewSize } from './view.js';
 
 const SPEEDS = [1, 2, 4];
 const SEEDS_PER_URL_SEED = 1000;
 const SLOT_CLICK_RADIUS = 28;
+const MIN_TAP_RADIUS_PX = 22;
 const EMBER_BUMP = { keyframes: [{ transform: 'scale(1.7)' }, { transform: 'scale(1)' }], ms: 300 };
 // タブが裏に回ったあと、止まっていた時間をまとめて進めない
 const MAX_FRAME_SEC = 0.1;
@@ -18,6 +21,8 @@ const COACH_GAP = 14;
 const COACH_MARGIN = 8;
 // 三角が吹き出しの角丸からはみ出さない最小の距離
 const COACH_ARROW_INSET = 16;
+// style.css の小さい画面のメディアクエリと同じ条件
+const smallScreenQuery = window.matchMedia('(max-width: 700px), (max-height: 500px)');
 
 const params = new URLSearchParams(location.search);
 const element = (id) => document.getElementById(id);
@@ -47,6 +52,10 @@ window.__game = {
   get save() { return save; },
   get run() { return run; },
   get screen() { return screen; },
+  slotClientPoint(index) {
+    const { x, y } = onScreen(STAGES[run.stageIndex].slots[index]);
+    return { x, y };
+  },
 };
 
 function showScreen(name) {
@@ -148,10 +157,18 @@ function buildableTypes() {
   return Object.keys(TOWERS).filter((type) => run.stats.unlocked[type]);
 }
 
+function keyHint(text) {
+  const hint = document.createElement('span');
+  hint.className = 'key-hint';
+  hint.textContent = text;
+  return hint;
+}
+
+// label は文字列か、文字列と keyHint の配列
 function menuButton(testId, label, onClick) {
   const button = document.createElement('button');
   button.dataset.testid = testId;
-  button.textContent = label;
+  button.append(...[label].flat());
   button.addEventListener('click', onClick);
   return button;
 }
@@ -160,7 +177,7 @@ const shortNumber = (value) => Number(value.toFixed(1));
 
 function buildLabel(type, number) {
   const { dmg, rate } = towerInfo(run, type, 1);
-  return `${number}. ${TOWERS[type].name} 薪 ${buildCost(run, type)} ／ 威力 ${shortNumber(dmg)}・毎秒 ${rate.toFixed(1)}`;
+  return [keyHint(`${number}. `), `${TOWERS[type].name} 薪 ${buildCost(run, type)} ／ 威力 ${shortNumber(dmg)}・毎秒 ${rate.toFixed(1)}`];
 }
 
 function levelUpLabel(slotIndex) {
@@ -169,7 +186,7 @@ function levelUpLabel(slotIndex) {
   const { dmg } = towerInfo(run, type, level);
   if (cost === null) return `${TOWERS[type].name} Lv.${level}（最大） ／ 威力 ${shortNumber(dmg)}`;
   const next = towerInfo(run, type, level + 1).dmg;
-  return `${TOWERS[type].name} Lv.${level}→${level + 1} 薪 ${cost} ／ 威力 ${shortNumber(dmg)} → ${shortNumber(next)} (U)`;
+  return [`${TOWERS[type].name} Lv.${level}→${level + 1} 薪 ${cost} ／ 威力 ${shortNumber(dmg)} → ${shortNumber(next)}`, keyHint(' (U)')];
 }
 
 function menuTitle() {
@@ -177,6 +194,15 @@ function menuTitle() {
   title.dataset.testid = 'menu-title';
   title.textContent = '建てる塔を選ぼう';
   return title;
+}
+
+function towerInfoLine(slotIndex) {
+  const { type, level } = run.towers[slotIndex];
+  const { dmg, rate } = towerInfo(run, type, level);
+  const line = document.createElement('div');
+  line.dataset.testid = 'tower-info';
+  line.textContent = `${TOWERS[type].name} Lv.${level} ／ 威力 ${shortNumber(dmg)}・毎秒 ${rate.toFixed(1)}`;
+  return line;
 }
 
 function closeMenu() {
@@ -201,25 +227,56 @@ function openMenu(slotIndex) {
     buttons = [menuButton('level-up', levelUpLabel(slotIndex), levelUpSelected)];
   }
   const menu = element('menu');
-  menu.replaceChildren(...(tower ? buttons : [menuTitle(), ...buttons]));
+  const heading = tower ? towerInfoLine(slotIndex) : menuTitle();
+  menu.replaceChildren(heading, ...buttons, menuButton('menu-close', '閉じる', closeMenu));
   menu.hidden = false;
-  placeMenu(menu, STAGES[run.stageIndex].slots[slotIndex]);
   refreshMenu();
 }
 
+const portraitQuery = window.matchMedia('(orientation: portrait)');
+const isPortrait = () => portraitQuery.matches;
+
+function fitCanvas() {
+  Object.assign(canvas, viewSize(isPortrait()));
+}
+
+// 論理座標の点が画面上のどこに出るか。scale は論理の長さ 1 の画面上の px
+function onScreen(point) {
+  const rect = canvas.getBoundingClientRect();
+  const view = toView(point, isPortrait());
+  const scale = rect.width / canvas.width;
+  return {
+    x: rect.left + view.x * scale,
+    y: rect.top + view.y * scale,
+    scale,
+    xRatio: view.x / canvas.width,
+    topHalf: view.y < canvas.height / 2,
+  };
+}
+
+const clamp = (value, max) => Math.max(0, Math.min(value, max));
+
 // 画面の端の台座でもメニューがはみ出ないように、内側へ寄せる
 function placeMenu(menu, slot) {
-  const xRatio = slot.x / canvas.width;
-  const below = slot.y < canvas.height / 2;
-  const offsetY = below ? SLOT_CLICK_RADIUS : -SLOT_CLICK_RADIUS;
-  menu.style.left = `${xRatio * 100}%`;
-  menu.style.top = `${((slot.y + offsetY) / canvas.height) * 100}%`;
-  menu.style.transform = `translate(${-xRatio * 100}%, ${below ? '0' : '-100%'})`;
+  // 小さい画面では CSS で下端に固定する
+  if (smallScreenQuery.matches) {
+    menu.style.left = '';
+    menu.style.top = '';
+    return;
+  }
+  const { x, y, scale, xRatio, topHalf } = onScreen(slot);
+  const offsetY = (topHalf ? SLOT_CLICK_RADIUS : -SLOT_CLICK_RADIUS) * scale;
+  const { offsetWidth: width, offsetHeight: height } = menu;
+  const left = clamp(x - width * xRatio, document.documentElement.clientWidth - width);
+  const top = clamp(y + offsetY - (topHalf ? 0 : height), window.innerHeight - height);
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
 }
 
 // 薪はラン中に増えるので、灰色かどうかを毎フレーム更新する
 function refreshMenu() {
   if (menuSlot === null) return;
+  placeMenu(element('menu'), STAGES[run.stageIndex].slots[menuSlot]);
   const tower = run.towers[menuSlot];
   const buttons = element('menu').querySelectorAll('button');
   if (!tower) {
@@ -259,9 +316,15 @@ function levelUpSelected() {
 
 function slotAt(event) {
   const rect = canvas.getBoundingClientRect();
-  const x = ((event.clientX - rect.left) * canvas.width) / rect.width;
-  const y = ((event.clientY - rect.top) * canvas.height) / rect.height;
-  return STAGES[run.stageIndex].slots.findIndex((slot) => Math.hypot(slot.x - x, slot.y - y) <= SLOT_CLICK_RADIUS);
+  const view = {
+    x: ((event.clientX - rect.left) * canvas.width) / rect.width,
+    y: ((event.clientY - rect.top) * canvas.height) / rect.height,
+  };
+  const { x, y } = toLogical(view, isPortrait());
+  const radius = Math.max(SLOT_CLICK_RADIUS, (MIN_TAP_RADIUS_PX * canvas.width) / rect.width);
+  const distances = STAGES[run.stageIndex].slots.map((slot) => Math.hypot(slot.x - x, slot.y - y));
+  const nearest = Math.min(...distances);
+  return nearest <= radius ? distances.indexOf(nearest) : -1;
 }
 
 function cycleSpeed() {
@@ -272,9 +335,12 @@ function togglePause() {
   paused = !paused;
 }
 
+// シートは台座から離れて出るので、開いている間は選んだ台座を示し続ける
+const sheetSlot = () => (smallScreenQuery.matches ? menuSlot : null);
+
 // 空の台座には、最初に選べる塔の射程を出す
 function shownRange() {
-  const slotIndex = menuHoverType ? menuSlot : hoverSlot;
+  const slotIndex = menuHoverType ? menuSlot : sheetSlot() ?? hoverSlot;
   if (slotIndex === null || slotIndex === -1) return null;
   const tower = run.towers[slotIndex];
   const { range } = tower
@@ -308,12 +374,9 @@ function coachSlot(step) {
 
 // 台座のメニューは上半分では下に、下半分では上に開くので、吹き出しは反対側に出す
 function slotTarget(slot) {
-  const rect = canvas.getBoundingClientRect();
-  const scale = rect.width / canvas.width;
+  const { x, y, scale, topHalf } = onScreen(slot);
   const radius = SLOT_CLICK_RADIUS * scale;
-  const x = rect.left + slot.x * scale;
-  const y = rect.top + slot.y * scale;
-  return { x, top: y - radius, bottom: y + radius, side: slot.y < canvas.height / 2 ? 'above' : 'below' };
+  return { x, top: y - radius, bottom: y + radius, side: topHalf ? 'above' : 'below' };
 }
 
 function elementTarget(node, side) {
@@ -322,15 +385,15 @@ function elementTarget(node, side) {
 }
 
 const COACHES = {
-  build: () => ({ text: 'ここをクリックして塔を建てよう', target: slotTarget(coachSlot('build')) }),
+  build: () => ({ text: `ここを${tapWord()}して塔を建てよう`, target: slotTarget(coachSlot('build')) }),
   more: () => ({
     text: `かげを倒すと薪がたまる。薪 ${buildCost(run, buildableTypes()[0])} で、ここにも塔を建てよう`,
     target: slotTarget(coachSlot('more')),
   }),
-  level: () => ({ text: '建てた塔をクリックすると、レベルアップできる', target: slotTarget(coachSlot('level')) }),
+  level: () => ({ text: `建てた塔を${tapWord()}すると、レベルアップできる`, target: slotTarget(coachSlot('level')) }),
   toTree: () => ({ text: '集めた火の粉で、灯の木の強化を買おう', target: elementTarget(element('to-tree'), 'below') }),
   buy: () => ({
-    text: '光っている強化をクリックして買おう',
+    text: `光っている強化を${tapWord()}して買おう`,
     target: elementTarget(document.querySelector(`[data-testid="node-${cheapestAffordable().id}"]`), 'above'),
   }),
   sortie: () => ({ text: '出撃して、もう一度峠に挑もう', target: elementTarget(element('sortie'), 'below') }),
@@ -363,6 +426,11 @@ function updateCoach() {
   placeCoach(coach, target);
 }
 
+function focusSlot() {
+  if (sheetSlot() !== null) return STAGES[run.stageIndex].slots[sheetSlot()];
+  return ['build', 'more'].includes(coachStep()) ? coachSlot(coachStep()) : null;
+}
+
 function runView(time) {
   return {
     time,
@@ -372,13 +440,14 @@ function runView(time) {
       return cost !== null && run.gold >= cost;
     }),
     range: shownRange(),
-    focus: ['build', 'more'].includes(coachStep()) ? coachSlot(coachStep()) : null,
+    focus: focusSlot(),
   };
 }
 
 function updateNextWave() {
   const startSec = nextWaveSec(run);
-  element('hud-next').hidden = startSec === null;
+  // 行の折り返しが変わらないよう、消すときも幅は残す
+  element('hud-next').style.visibility = startSec === null ? 'hidden' : 'visible';
   if (startSec === null) return;
   element('hud-next').textContent = hasTower()
     ? `次の波まで ${Math.max(0, Math.ceil(startSec - run.time))} 秒`
@@ -392,6 +461,13 @@ function updateEmbers() {
   shownEmbers = run.embers;
 }
 
+// 毎フレーム呼ぶので、変わったときだけ作り直す
+function setKeyLabel(button, label, key) {
+  if (button.dataset.label === label) return;
+  button.dataset.label = label;
+  button.replaceChildren(label, keyHint(` (${key})`));
+}
+
 function updateHud() {
   element('hud-stage').textContent = STAGES[run.stageIndex].name;
   element('hud-hp').textContent = `${Math.max(0, Math.ceil(run.baseHp))}/${run.baseHpMax}`;
@@ -400,8 +476,8 @@ function updateHud() {
   element('hud-wave').textContent = `${run.wave}/${run.waveCount}`;
   updateNextWave();
   updateEmbers();
-  element('speed-button').textContent = `${speed}x (F)`;
-  element('pause-button').textContent = paused ? '再開 (Space)' : '一時停止 (Space)';
+  setKeyLabel(element('speed-button'), `${speed}x`, 'F');
+  setKeyLabel(element('pause-button'), paused ? '再開' : '一時停止', 'Space');
   element('guide').hidden = hasTower() || tutorialActive;
 }
 
@@ -466,6 +542,7 @@ canvas.addEventListener('click', (event) => {
   else clickSlot(slotIndex);
 });
 document.addEventListener('keydown', onKeyDown);
+portraitQuery.addEventListener('change', fitCanvas);
 element('speed-button').addEventListener('click', cycleSpeed);
 element('pause-button').addEventListener('click', togglePause);
 element('to-tree').addEventListener('click', openTree);
@@ -480,6 +557,8 @@ for (const id of ['howto-open', 'howto-open-tree']) {
 for (const id of ['title-howto', 'dialog-howto']) {
   element(id).append(element('howto-template').content.cloneNode(true));
 }
+for (const node of document.querySelectorAll('.tap-word')) node.textContent = tapWord();
 element('title-start').textContent = isFirstPlay() ? 'はじめる' : 'つづきから';
+fitCanvas();
 showScreen('title');
 requestAnimationFrame(frame);

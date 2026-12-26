@@ -1,6 +1,7 @@
 import { ENEMIES, STAGES } from '../sim/data.js';
 import { createRng } from '../sim/rng.js';
 import { isSlowed } from '../sim/run.js';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH } from './view.js';
 
 const TAU = Math.PI * 2;
 const ROAD_WIDTH = 34;
@@ -9,7 +10,7 @@ const SLOT_RADIUS = 20;
 const FOCUS_RING = { gap: 12, width: 4, color: '#ffd27a', blur: 16 };
 const TOWER_SIZE = 16;
 const HP_BAR_HEIGHT = 4;
-const BOSS_BAR = { width: 360, height: 10, top: 34 };
+const BOSS_BAR = { width: 360, height: 10, top: 34, portraitMargin: 40 };
 const STAR_SEED = 7;
 const STAR_COUNT = 90;
 const MIN_FLAME_SCALE = 0.45;
@@ -42,6 +43,30 @@ const starRng = createRng(STAR_SEED);
 const STARS = Array.from({ length: STAR_COUNT }, () => ({
   x: starRng(), y: starRng(), radius: 0.5 + starRng(), alpha: 0.2 + starRng() * 0.5,
 }));
+
+// main.js が画面の向きに合わせて canvas の大きさを入れ替える
+const isPortrait = (ctx) => ctx.canvas.height > ctx.canvas.width;
+
+function applyView(ctx) {
+  if (isPortrait(ctx)) ctx.setTransform(0, 1, -1, 0, LOGICAL_HEIGHT, 0);
+  else ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+function inScreenSpace(ctx, draw) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  draw();
+  ctx.restore();
+}
+
+// 論理座標の位置に移り、回転を打ち消して、原点を中心に描く
+function upright(ctx, x, y, draw) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (isPortrait(ctx)) ctx.rotate(-Math.PI / 2);
+  draw();
+  ctx.restore();
+}
 
 function traceShape(ctx, shape, x, y, size) {
   ctx.beginPath();
@@ -109,11 +134,11 @@ function drawRoad(ctx, path) {
 function drawBonfire(ctx, { x, y }, hpRatio, time) {
   const flicker = 1 + 0.07 * Math.sin(time * 9) + 0.05 * Math.sin(time * 23);
   const scale = (MIN_FLAME_SCALE + (1 - MIN_FLAME_SCALE) * hpRatio) * flicker;
-  withGlow(ctx, '#ff8a2c', 30 * scale, () => {
-    fillShape(ctx, 'triangle', x, y - 8 * scale, 26 * scale, '#e0602c');
-    fillShape(ctx, 'triangle', x, y - 2 * scale, 16 * scale, '#ffb347');
-    fillShape(ctx, 'triangle', x, y + 3 * scale, 8 * scale, '#fff1b0');
-  });
+  upright(ctx, x, y, () => withGlow(ctx, '#ff8a2c', 30 * scale, () => {
+    fillShape(ctx, 'triangle', 0, -8 * scale, 26 * scale, '#e0602c');
+    fillShape(ctx, 'triangle', 0, -2 * scale, 16 * scale, '#ffb347');
+    fillShape(ctx, 'triangle', 0, 3 * scale, 8 * scale, '#fff1b0');
+  }));
 }
 
 function drawSlot(ctx, slot, pulse) {
@@ -128,18 +153,18 @@ function drawFocus(ctx, slot) {
   });
 }
 
-function drawTower(ctx, slot, tower, canLevelUp) {
+function drawTower(ctx, tower, canLevelUp) {
   const look = TOWER_LOOKS[tower.type];
-  withGlow(ctx, look.color, 14, () => fillShape(ctx, look.shape, slot.x, slot.y, TOWER_SIZE, look.color));
+  withGlow(ctx, look.color, 14, () => fillShape(ctx, look.shape, 0, 0, TOWER_SIZE, look.color));
   if (look.cross) {
     const arm = TOWER_SIZE * 0.6;
-    strokeLine(ctx, [{ x: slot.x - arm, y: slot.y }, { x: slot.x + arm, y: slot.y }], '#fff', 3);
-    strokeLine(ctx, [{ x: slot.x, y: slot.y - arm }, { x: slot.x, y: slot.y + arm }], '#fff', 3);
+    strokeLine(ctx, [{ x: -arm, y: 0 }, { x: arm, y: 0 }], '#fff', 3);
+    strokeLine(ctx, [{ x: 0, y: -arm }, { x: 0, y: arm }], '#fff', 3);
   }
   for (let i = 0; i < tower.level; i++) {
-    fillShape(ctx, 'circle', slot.x + (i - (tower.level - 1) / 2) * 8, slot.y + SLOT_RADIUS + 6, 3, '#fff');
+    fillShape(ctx, 'circle', (i - (tower.level - 1) / 2) * 8, SLOT_RADIUS + 6, 3, '#fff');
   }
-  if (canLevelUp) fillShape(ctx, 'triangle', slot.x + SLOT_RADIUS - 2, slot.y - SLOT_RADIUS + 2, 8, '#8dff8d');
+  if (canLevelUp) fillShape(ctx, 'triangle', SLOT_RADIUS - 2, -SLOT_RADIUS + 2, 8, '#8dff8d');
 }
 
 function drawRange(ctx, { x, y, r }) {
@@ -158,11 +183,13 @@ function drawEnemy(ctx, enemy, slowed) {
     ctx.stroke();
   }
   const width = Math.max(look.size * 2, 16);
-  const top = enemy.y - look.size - HP_BAR_HEIGHT - 3;
-  ctx.fillStyle = '#33202a';
-  ctx.fillRect(enemy.x - width / 2, top, width, HP_BAR_HEIGHT);
-  ctx.fillStyle = '#7ee07e';
-  ctx.fillRect(enemy.x - width / 2, top, width * Math.max(0, enemy.hp / enemy.hpMax), HP_BAR_HEIGHT);
+  const top = -look.size - HP_BAR_HEIGHT - 3;
+  upright(ctx, enemy.x, enemy.y, () => {
+    ctx.fillStyle = '#33202a';
+    ctx.fillRect(-width / 2, top, width, HP_BAR_HEIGHT);
+    ctx.fillStyle = '#7ee07e';
+    ctx.fillRect(-width / 2, top, width * Math.max(0, enemy.hp / enemy.hpMax), HP_BAR_HEIGHT);
+  });
 }
 
 const bossHpMaxByRun = new WeakMap();
@@ -174,29 +201,33 @@ function drawBossBar(ctx, run) {
   // 生きている分だけを分母にすると、倒した瞬間にバーが増える
   const hpMax = Math.max(bossHpMaxByRun.get(run) ?? 0, bosses.reduce((sum, boss) => sum + boss.hpMax, 0));
   bossHpMaxByRun.set(run, hpMax);
-  const left = (ctx.canvas.width - BOSS_BAR.width) / 2;
-  ctx.fillStyle = '#33202a';
-  ctx.fillRect(left, BOSS_BAR.top, BOSS_BAR.width, BOSS_BAR.height);
-  ctx.fillStyle = ENEMY_LOOKS.boss.color;
-  ctx.fillRect(left, BOSS_BAR.top, BOSS_BAR.width * (hp / hpMax), BOSS_BAR.height);
-  ctx.fillStyle = '#ffd0e8';
-  ctx.font = 'bold 18px system-ui';
-  ctx.textAlign = 'center';
-  ctx.fillText(ENEMIES.boss.name, ctx.canvas.width / 2, BOSS_BAR.top - 6);
+  inScreenSpace(ctx, () => {
+    const barWidth = isPortrait(ctx) ? ctx.canvas.width - BOSS_BAR.portraitMargin * 2 : BOSS_BAR.width;
+    const left = (ctx.canvas.width - barWidth) / 2;
+    ctx.fillStyle = '#33202a';
+    ctx.fillRect(left, BOSS_BAR.top, barWidth, BOSS_BAR.height);
+    ctx.fillStyle = ENEMY_LOOKS.boss.color;
+    ctx.fillRect(left, BOSS_BAR.top, barWidth * (hp / hpMax), BOSS_BAR.height);
+    ctx.fillStyle = '#ffd0e8';
+    ctx.font = 'bold 18px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(ENEMIES.boss.name, ctx.canvas.width / 2, BOSS_BAR.top - 6);
+  });
 }
 
 // view.range は { x, y, r } か null、view.upgradable は台座ごとの真偽値、view.focus は案内する台座の { x, y } か null
 export function drawRun(ctx, run, { time, canBuild, upgradable, range, focus }) {
   const { path, slots } = STAGES[run.stageIndex];
   const pulse = canBuild ? (Math.sin(time * 5) + 1) / 2 : null;
-  drawSky(ctx);
+  inScreenSpace(ctx, () => drawSky(ctx));
+  applyView(ctx);
   drawRoad(ctx, path);
   if (range) drawRange(ctx, range);
   drawBonfire(ctx, path.at(-1), Math.max(0, run.baseHp) / run.baseHpMax, time);
   slots.forEach((slot, index) => {
     const tower = run.towers[index];
     drawSlot(ctx, slot, tower ? null : pulse);
-    if (tower) drawTower(ctx, slot, tower, upgradable[index]);
+    if (tower) upright(ctx, slot.x, slot.y, () => drawTower(ctx, tower, upgradable[index]));
   });
   if (focus) drawFocus(ctx, focus);
   for (const enemy of run.enemies) drawEnemy(ctx, enemy, isSlowed(run, enemy));
@@ -221,26 +252,31 @@ const EFFECT_DRAWERS = {
     ctx.fillStyle = crit ? '#ffe14a' : '#fff';
     ctx.font = crit ? 'bold 22px system-ui' : '13px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(String(Math.max(1, Math.round(dmg))), x, y - 14 - progress * EFFECT_SEC.hit * DAMAGE_RISE_SPEED);
+    const rise = progress * EFFECT_SEC.hit * DAMAGE_RISE_SPEED;
+    upright(ctx, x, y, () => ctx.fillText(String(Math.max(1, Math.round(dmg))), 0, -14 - rise));
   },
   spark(ctx, { x, y, angle }, progress) {
     const distance = progress * EFFECT_SEC.spark * SPARK_SPEED;
     fillShape(ctx, 'circle', x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, 2, '#ffb347');
   },
   leak(ctx, _, progress) {
-    const { width, height } = ctx.canvas;
-    const edge = ctx.createRadialGradient(width / 2, height / 2, height * 0.35, width / 2, height / 2, width * 0.6);
-    edge.addColorStop(0, 'rgba(255, 40, 40, 0)');
-    edge.addColorStop(1, 'rgba(255, 40, 40, 0.75)');
-    ctx.globalAlpha = 1 - progress;
-    ctx.fillStyle = edge;
-    ctx.fillRect(0, 0, width, height);
+    inScreenSpace(ctx, () => {
+      const { width, height } = ctx.canvas;
+      const short = Math.min(width, height);
+      const long = Math.max(width, height);
+      const edge = ctx.createRadialGradient(width / 2, height / 2, short * 0.35, width / 2, height / 2, long * 0.6);
+      edge.addColorStop(0, 'rgba(255, 40, 40, 0)');
+      edge.addColorStop(1, 'rgba(255, 40, 40, 0.75)');
+      ctx.globalAlpha = 1 - progress;
+      ctx.fillStyle = edge;
+      ctx.fillRect(0, 0, width, height);
+    });
   },
   wave(ctx, { n }) {
     ctx.fillStyle = '#e8e4da';
     ctx.font = 'bold 48px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(`波 ${n}`, ctx.canvas.width / 2, ctx.canvas.height / 2);
+    upright(ctx, LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2, () => ctx.fillText(`波 ${n}`, 0, 0));
   },
 };
 
@@ -285,6 +321,7 @@ export function createEffects() {
       effects = effects.filter((effect) => effect.age < EFFECT_SEC[effect.kind]);
     },
     draw(ctx) {
+      applyView(ctx);
       for (const effect of effects) {
         const progress = effect.age / EFFECT_SEC[effect.kind];
         ctx.globalAlpha = 1 - progress * 0.7;
