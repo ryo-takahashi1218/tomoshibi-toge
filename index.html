@@ -8,6 +8,26 @@
   <script type="module" src="src/ui/main.js"></script>
 </head>
 <body>
+  <template id="howto-template">
+    <div class="howto" data-testid="howto-text">
+      <ol>
+        <li>光る台座をクリックして、塔を建てる</li>
+        <li>かげを倒すと、薪（その夜だけ使える）と火の粉（持ち越せる）が手に入る</li>
+        <li>夜が終わったら、火の粉で「灯の木」の強化を買う。強化は消えない</li>
+        <li>強くなって、次の夜へ。5 つの峠を越えたらクリア</li>
+      </ol>
+      <p>操作：マウスでクリック ／ 数字キーで塔を選ぶ ／ F で速度 ／ Space で一時停止</p>
+    </div>
+  </template>
+
+  <section id="title-screen" data-testid="title" hidden>
+    <div class="bonfire" aria-hidden="true">▲</div>
+    <h1>ともしび峠</h1>
+    <p>峠のかがり火が消えると、里に朝は来ない。<br>夜ごとに押し寄せる『かげ』から、火を守り抜こう。</p>
+    <div id="title-howto"></div>
+    <button id="title-start" data-testid="title-start"></button>
+  </section>
+
   <section id="run-screen" hidden>
     <header id="hud">
       <span id="hud-stage"></span>
@@ -15,10 +35,11 @@
       <span>薪 <span id="hud-gold" data-testid="hud-gold"></span></span>
       <span>波 <span id="hud-wave" data-testid="hud-wave"></span></span>
       <span>火の粉 <span id="hud-embers"></span></span>
-      <span id="hud-next">次の波まで <span id="hud-next-sec"></span> 秒</span>
+      <span id="hud-next" data-testid="hud-next"></span>
       <span class="hud-buttons">
         <button id="speed-button"></button>
         <button id="pause-button"></button>
+        <button id="howto-open" data-testid="howto-open">遊び方</button>
       </span>
     </header>
     <div id="field">
@@ -53,9 +74,16 @@
       <div id="stages"></div>
       <p id="tree-guide"></p>
       <button id="sortie" data-testid="sortie">出撃 (Enter)</button>
+      <button id="howto-open-tree" data-testid="howto-open-tree">遊び方</button>
       <button id="erase-save">セーブを消す</button>
     </aside>
     <div id="tooltip" hidden></div>
   </section>
+
+  <dialog id="howto-dialog" data-testid="howto-dialog">
+    <h2>遊び方</h2>
+    <div id="dialog-howto"></div>
+    <form method="dialog"><button data-testid="howto-close">閉じる</button></form>
+  </dialog>
 </body>
 </html>

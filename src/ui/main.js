@@ -16,6 +16,7 @@ const MAX_FRAME_SEC = 0.1;
 const params = new URLSearchParams(location.search);
 const element = (id) => document.getElementById(id);
 const canvas = element('canvas');
+const howtoDialog = element('howto-dialog');
 const ctx = canvas.getContext('2d');
 
 let { save, found } = loadSave();
@@ -40,7 +41,8 @@ window.__game = {
 
 function showScreen(name) {
   screen = name;
-  element('run-screen').hidden = name === 'tree';
+  element('title-screen').hidden = name !== 'title';
+  element('run-screen').hidden = name === 'tree' || name === 'title';
   element('tree-screen').hidden = name !== 'tree';
   element('result').hidden = name !== 'result';
   element('ending').hidden = name !== 'ending';
@@ -122,6 +124,16 @@ function eraseAndRestart() {
   eraseSave();
   save = newSave();
   startRun(0);
+}
+
+function startFromTitle() {
+  if (found) {
+    // 灯の木から始める場合も、__game.run とランの画面の元になるランを持っておく
+    startRun(lastOpenStage(save));
+    openTree();
+  } else {
+    startRun(0);
+  }
 }
 
 function buildableTypes() {
@@ -256,7 +268,9 @@ function updateNextWave() {
   const startSec = nextWaveSec(run);
   element('hud-next').hidden = startSec === null;
   if (startSec === null) return;
-  element('hud-next-sec').textContent = Math.max(0, Math.ceil(startSec - run.time));
+  element('hud-next').textContent = hasTower()
+    ? `次の波まで ${Math.max(0, Math.ceil(startSec - run.time))} 秒`
+    : '塔を建てると夜が始まる';
 }
 
 function updateEmbers() {
@@ -282,11 +296,11 @@ function updateHud() {
 function frame(nowMs) {
   const seconds = lastFrameMs === null ? 0 : Math.min(MAX_FRAME_SEC, (nowMs - lastFrameMs) / 1000);
   lastFrameMs = nowMs;
-  if (screen === 'run') {
+  if (screen === 'run' && !howtoDialog.open) {
     advanceRun(seconds);
     if (run.over) finishRun();
   }
-  if (screen !== 'tree') {
+  if (screen !== 'tree' && screen !== 'title') {
     if (!paused) effects.advance(seconds);
     drawRun(ctx, run, runView(nowMs / 1000));
     effects.draw(ctx);
@@ -304,12 +318,15 @@ const RUN_KEYS = {
   Escape: closeMenu,
 };
 const ENTER_ACTIONS = {
+  title: startFromTitle,
   result: openTree,
   tree: () => startRun(selectedStage),
   ending: openTree,
 };
 
 function onKeyDown(event) {
+  // ダイアログの中の Enter・Esc は、ブラウザの標準の動作に任せる
+  if (howtoDialog.open) return;
   const isEnter = event.key === 'Enter';
   const action = isEnter ? ENTER_ACTIONS[screen] : screen === 'run' && RUN_KEYS[event.code];
   if (action) {
@@ -342,12 +359,14 @@ element('to-tree').addEventListener('click', openTree);
 element('continue-button').addEventListener('click', openTree);
 element('sortie').addEventListener('click', () => startRun(selectedStage));
 element('erase-save').addEventListener('click', eraseAndRestart);
-
-if (found) {
-  // 灯の木から始める場合も、__game.run とランの画面の元になるランを持っておく
-  startRun(lastOpenStage(save));
-  openTree();
-} else {
-  startRun(0);
+element('title-start').addEventListener('click', startFromTitle);
+for (const id of ['howto-open', 'howto-open-tree']) {
+  element(id).addEventListener('click', () => howtoDialog.showModal());
 }
+
+for (const id of ['title-howto', 'dialog-howto']) {
+  element(id).append(element('howto-template').content.cloneNode(true));
+}
+element('title-start').textContent = save.runs === 0 ? 'はじめる' : 'つづきから';
+showScreen('title');
 requestAnimationFrame(frame);

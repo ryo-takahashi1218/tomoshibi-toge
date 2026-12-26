@@ -21,6 +21,18 @@ button {
 button:disabled { border-color: var(--dim); color: #8a8fa6; cursor: default; }
 .big { font-size: 1.5rem; color: var(--fire); }
 
+#title-screen { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; }
+#title-screen h1 { margin: 0; font-size: 3rem; color: var(--fire); }
+#title-screen p { margin: 0; line-height: 1.7; }
+#title-start { font-size: 1.25rem; padding: 10px 32px; }
+#howto-dialog { background: var(--bg); color: var(--text); border: 1px solid var(--fire); border-radius: 10px; text-align: center; }
+#howto-dialog::backdrop { background: rgb(0 0 0 / 60%); }
+#howto-dialog h2 { margin: 0 0 12px; color: var(--fire); }
+#howto-dialog form { margin-top: 12px; }
+.bonfire { font-size: 2.5rem; line-height: 1; color: var(--fire); text-shadow: 0 0 18px var(--fire); }
+.howto { padding: 8px 20px; background: var(--panel); border-radius: 8px; text-align: left; line-height: 1.8; }
+.howto p { font-size: 0.85rem; color: var(--frost); }
+
 #run-screen { width: min(100%, 1200px, (100vh - 60px) * 16 / 9); margin: 0 auto; }
 #hud { display: flex; gap: 18px; align-items: center; padding: 8px; flex-wrap: wrap; }
 .hud-buttons { margin-left: auto; display: flex; gap: 6px; }
